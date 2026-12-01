@@ -12,7 +12,7 @@ packages:
   - e2e
 
 catalog:
-  "@praha/byethrow": 0.12.0
+  "@praha/byethrow": 0.13.0
   "@clerk/react": 6.19.5
   "@rolldown/plugin-babel": 0.3.1
   "@testing-library/react": ^16.3.3

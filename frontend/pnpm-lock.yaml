@@ -10,8 +10,8 @@ catalogs:
       specifier: 6.19.5
       version: 6.19.5
     '@praha/byethrow':
-      specifier: 0.12.0
-      version: 0.12.0
+      specifier: 0.13.0
+      version: 0.13.0
     '@rolldown/plugin-babel':
       specifier: 0.3.1
       version: 0.3.1
@@ -80,7 +80,7 @@ importers:
         version: link:../ui
       '@praha/byethrow':
         specifier: 'catalog:'
-        version: 0.12.0(typescript@7.0.2)
+        version: 0.13.0(typescript@7.0.2)
       '@tanstack/react-query':
         specifier: ^5.104.0
         version: 5.104.0(react@19.3.0)
@@ -162,7 +162,7 @@ importers:
         version: link:../ui
       '@praha/byethrow':
         specifier: 'catalog:'
-        version: 0.12.0(typescript@6.0.3)
+        version: 0.13.0(typescript@6.0.3)
       '@tanstack/react-query':
         specifier: ^5.104.0
         version: 5.104.0(react@19.3.0)
@@ -1488,8 +1488,8 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  '@praha/byethrow@0.12.0':
-    resolution: {integrity: sha512-Q3dRHW8aGqYbEe/W5YKrik6GbtfLGdCrCVcDcP/YJe4uhhbbrkEw9XoRuPZhfMb4uLrUXk27h4phK3I8+cAdRw==}
+  '@praha/byethrow@0.13.0':
+    resolution: {integrity: sha512-YbmTlWzvtwiaK1ZhUOzXleJFju6XvBILxkL3AmvHona7zalABaQsPIGwc6YkugirpwG3n4Sc2iKGSwnTEv/hsQ==}
     peerDependencies:
       typescript: '>=5.0.0'
 
@@ -6274,12 +6274,12 @@ snapshots:
     dependencies:
       playwright: 1.63.0
 
-  '@praha/byethrow@0.12.0(typescript@6.0.3)':
+  '@praha/byethrow@0.13.0(typescript@6.0.3)':
     dependencies:
       '@standard-schema/spec': 1.1.0
       typescript: 6.0.3
 
-  '@praha/byethrow@0.12.0(typescript@7.0.2)':
+  '@praha/byethrow@0.13.0(typescript@7.0.2)':
     dependencies:
       '@standard-schema/spec': 1.1.0
       typescript: 7.0.2
