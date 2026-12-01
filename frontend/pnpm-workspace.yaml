@@ -1,6 +1,9 @@
 minimumReleaseAge: 10080
 minimumReleaseAgeStrict: true
 minimumReleaseAgeIgnoreMissingTime: false
+# Adopt the security fix for GHSA-ghv9-86vm-4v8m without waiting seven days.
+minimumReleaseAgeExclude:
+  - cross-spawn@7.1.0
 
 packages:
   - public
@@ -32,6 +35,8 @@ allowBuilds:
   unrs-resolver: true
 
 overrides:
+  # Remove when ESLint requires the fix for GHSA-ghv9-86vm-4v8m.
+  cross-spawn: 7.1.0
   # Remove after eslint-plugin-boundaries 7.2.1 meets minimumReleaseAge and is adopted.
   handlebars: 4.7.10
 
