@@ -9,7 +9,8 @@ import { MyTicketsPage } from "../pages/my-tickets-page";
 async function expectSignedIn(page: Page) {
   const main = page.getByRole("main");
   const nameForm = main.getByRole("heading", { name: "参加者名を設定" });
-  await expect(nameForm.or(main.getByText("ログイン中"))).toBeVisible();
+  // Clerk reloads its session over the network after a full page navigation.
+  await expect(nameForm.or(main.getByText("ログイン中"))).toBeVisible({ timeout: 15_000 });
   if (await nameForm.isVisible()) {
     await main.getByLabel("参加者名").fill("E2E Participant");
     await main.getByRole("button", { name: "保存して続ける" }).click();
@@ -22,6 +23,7 @@ async function expectSignedIn(page: Page) {
 }
 
 test("participant uses tickets across authenticated page transitions", async ({ page }) => {
+  test.setTimeout(60_000);
   const eventName = "Go Conference Local Test";
   const ticketName = "Free Local Test";
   const eventList = new EventListPage(page);
@@ -73,16 +75,16 @@ test("participant uses tickets across authenticated page transitions", async ({ 
     await expect(eventDetail.registeredButton(ticketName)).toBeDisabled();
 
     await myTickets.goto();
-    await expect(myTickets.registration(eventName, ticketName, "active")).toBeVisible();
     await expectSignedIn(page);
+    await expect(myTickets.registration(eventName, ticketName, "active")).toBeVisible();
     await myTickets.cancelButton(eventName, ticketName).click();
     await expect(myTickets.registration(eventName, ticketName, "cancelled")).toBeVisible();
   });
 
   await test.step("Reload, then use browser history again", async () => {
     await page.reload();
-    await expect(myTickets.registration(eventName, ticketName, "cancelled")).toBeVisible();
     await expectSignedIn(page);
+    await expect(myTickets.registration(eventName, ticketName, "cancelled")).toBeVisible();
     await page.goBack();
     await expect(eventDetail.heading(eventName)).toBeVisible();
     await expectSignedIn(page);
