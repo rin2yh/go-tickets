@@ -10,8 +10,8 @@ packages:
 
 catalog:
   "@praha/byethrow": 0.13.0
-  "@clerk/react": 6.19.6
-  "@rolldown/plugin-babel": 0.3.1
+  "@clerk/react": 6.20.1
+  "@rolldown/plugin-babel": 0.3.2
   "@testing-library/react": ^16.3.3
   "@types/react": 19.3.0
   "@types/react-dom": 19.3.0

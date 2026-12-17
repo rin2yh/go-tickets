@@ -49,8 +49,8 @@ github.com/envoyproxy/go-control-plane v0.9.4/go.mod h1:6rpuAdCZL397s3pYoYcLgu1m
 github.com/envoyproxy/protoc-gen-validate v0.1.0/go.mod h1:iSmxcyjqTsJpI2R4NaDN7+kN2VEUnK/pcBlmesArF7c=
 github.com/fatih/color v1.13.0 h1:8LOYc1KYPPmyKMuN8QV2DNRWNbLo6LZ0iLs8+mlH53w=
 github.com/fatih/color v1.13.0/go.mod h1:kLAiJbzzSOZDVNGyDpeOxJ47H46qBXwg5ILebYFFOfk=
-github.com/fe3dback/go-arch-lint v1.19.0 h1:1jny0r2FHQt2gnVQtMHBbJgN8pKd518FG8brUsla9LE=
-github.com/fe3dback/go-arch-lint v1.19.0/go.mod h1:9eAzypfn2KneAFyH0OnlulOdnuCCLLg/dBp7HdYgZ4Y=
+github.com/fe3dback/go-arch-lint v1.19.3 h1:lJnhJAlyNq0hLFfyss9guYegxnOp3Cac1DaHbHZs094=
+github.com/fe3dback/go-arch-lint v1.19.3/go.mod h1:2qlm3GUwyRFENdsI3wpgC8B4RubmZEnaD0z0yUAqy5c=
 github.com/fe3dback/go-yaml v1.14.0 h1:Y7pJDsfTvhFc9Pte5UV+aJZIejHA4+0rWiayKjlzHm4=
 github.com/fe3dback/go-yaml v1.14.0/go.mod h1:iv1sfq7jLe8lr1vgPQwg9AE7wNz7K9o+EEwfp/MV4l8=
 github.com/go-fonts/liberation v0.2.0 h1:jAkAWJP4S+OsrPLZM4/eC9iW7CtHy+HBXrEwZXWo5VM=
