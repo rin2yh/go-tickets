@@ -35,6 +35,9 @@ test("participant uses tickets across authenticated page transitions", async ({ 
     await expect(eventList.heading).toBeVisible();
     await eventList.openEvent(eventName);
     await expect(eventDetail.heading(eventName)).toBeVisible();
+    await expect(eventDetail.status(ticketName, "受付中")).toBeVisible();
+    await expect(eventDetail.remainingSeats(ticketName)).toBeVisible();
+    await expect(eventDetail.signInToRegisterButton(ticketName)).toBeVisible();
     await clerk.loaded({ page });
     await clerk.signIn({ page, emailAddress: "go-tickets-e2e+clerk_test@example.com" });
     await expectSignedIn(page);
@@ -71,14 +74,22 @@ test("participant uses tickets across authenticated page transitions", async ({ 
 
   await test.step("Register and cancel a ticket", async () => {
     await eventDetail.registerButton(ticketName).click();
-    await expect(page.getByText("registered")).toBeVisible();
-    await expect(eventDetail.registeredButton(ticketName)).toBeDisabled();
+    await expect(eventDetail.ticketRow(ticketName).getByText("申し込みました")).toBeVisible();
+    await expect(eventDetail.status(ticketName, "申込済み")).toBeVisible();
+    await expect(eventDetail.cancelButton(ticketName)).toBeEnabled();
+    await expect(eventDetail.registerButton(ticketName)).toHaveCount(0);
 
     await myTickets.goto();
     await expectSignedIn(page);
     await expect(myTickets.registration(eventName, ticketName, "active")).toBeVisible();
     await myTickets.cancelButton(eventName, ticketName).click();
     await expect(myTickets.registration(eventName, ticketName, "cancelled")).toBeVisible();
+
+    await page.goBack();
+    await expect(eventDetail.heading(eventName)).toBeVisible();
+    await expect(eventDetail.status(ticketName, "キャンセル済み")).toBeVisible();
+    await expect(eventDetail.ticketRow(ticketName).getByText("再申込はできません")).toBeVisible();
+    await page.goForward();
   });
 
   await test.step("Reload, then use browser history again", async () => {

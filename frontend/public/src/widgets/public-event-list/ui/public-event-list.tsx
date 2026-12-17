@@ -3,7 +3,11 @@ import { Alert } from "@go-tickets/ui/components/alert";
 import { Badge } from "@go-tickets/ui/components/badge";
 import { Card, CardContent } from "@go-tickets/ui/components/card";
 import { QueryProvider } from "../../../shared/lib/query";
-import { type PublicEvent, publicEventsQueryOptions } from "../../../entities/event";
+import {
+  formatEventSchedule,
+  type PublicEvent,
+  publicEventsQueryOptions,
+} from "../../../entities/event";
 
 export function PublicEventList() {
   return (
@@ -63,10 +67,35 @@ function PublicEventListItem({ event }: { event: PublicEvent }) {
       <Card>
         <a className="block h-full p-5 text-inherit no-underline" href={`/events/${event.id}`}>
           <Badge>{event.publication_status === "published" ? "公開中" : ""}</Badge>
-          <h2 className="mt-3.5 mb-2 text-lg font-semibold text-foreground">{event.name}</h2>
-          <p className="m-0 text-sm text-muted-foreground">イベント詳細とチケットを見る　→</p>
+          <h2 className="mt-3.5 mb-2 text-lg font-semibold break-words text-foreground">
+            {event.name}
+          </h2>
+          <EventSummary event={event} />
+          <p className="mt-3 mb-0 text-sm text-muted-foreground">イベント詳細とチケットを見る　→</p>
         </a>
       </Card>
     </li>
+  );
+}
+
+// 一覧では開催日時と会場名だけを示し、住所や地図は詳細に任せる。未登録の項目は省略する。
+function EventSummary({ event }: { event: PublicEvent }) {
+  const schedule = formatEventSchedule(event);
+  if (!schedule && !event.venue_name) return null;
+  return (
+    <dl className="m-0 grid gap-1 text-sm text-foreground">
+      {schedule && (
+        <div className="flex gap-2">
+          <dt className="shrink-0 text-muted-foreground">日時</dt>
+          <dd className="m-0 min-w-0">{schedule}</dd>
+        </div>
+      )}
+      {event.venue_name && (
+        <div className="flex gap-2">
+          <dt className="shrink-0 text-muted-foreground">会場</dt>
+          <dd className="m-0 min-w-0 break-words">{event.venue_name}</dd>
+        </div>
+      )}
+    </dl>
   );
 }

@@ -42,6 +42,39 @@ describe("public event list", () => {
     expect(screen.getByRole("link").getAttribute("href")).toBe("/events/41");
   });
 
+  it("開催日時と会場名を表示し、未登録の項目は省略する", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json([
+          {
+            id: 41,
+            name: "Go Conference",
+            publication_status: "published",
+            starts_at: "2026-11-01T01:00:00Z",
+            ends_at: "2026-11-01T03:00:00Z",
+            venue_name: "Hall A",
+          },
+          {
+            id: 42,
+            name: "未定のイベント",
+            publication_status: "published",
+            starts_at: null,
+            ends_at: null,
+            venue_name: null,
+          },
+        ]),
+      ),
+    );
+
+    render(<PublicEventList />);
+
+    expect(await screen.findByText("2026年11月1日(日) 10:00〜12:00")).toBeTruthy();
+    expect(screen.getByText("Hall A")).toBeTruthy();
+    expect(screen.getAllByText("日時")).toHaveLength(1);
+    expect(screen.getAllByText("会場")).toHaveLength(1);
+  });
+
   it("shows a retryable error when loading events fails", async () => {
     const fetchMock = vi
       .fn()

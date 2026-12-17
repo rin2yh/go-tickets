@@ -1,16 +1,25 @@
-import { Result } from "@praha/byethrow";
 import { useEffect, useState } from "react";
 import { ClerkProvider } from "@clerk/react";
+import { useQuery } from "@tanstack/react-query";
+import { clerkKeyQueryOptions } from "../../../shared/lib/auth";
 import { QueryProvider } from "../../../shared/lib/query";
 import { Alert } from "@go-tickets/ui/components/alert";
 import { Card, CardContent } from "@go-tickets/ui/components/card";
-import { fetchClerkKey } from "../api/auth-config";
 import { AuthenticatedContent } from "./authenticated-content";
 
 export function ClerkIsland() {
-  const { key, error, route } = useAuthenticationConfig();
+  return (
+    <QueryProvider>
+      <ClerkIslandContent />
+    </QueryProvider>
+  );
+}
 
-  if (error) return route ? <Alert variant="destructive">{error}</Alert> : null;
+function ClerkIslandContent() {
+  const route = useAuthenticatedRoute();
+  const { data: key, error } = useQuery(clerkKeyQueryOptions());
+
+  if (error) return route ? <Alert variant="destructive">{error.message}</Alert> : null;
   if (!key && route)
     return (
       <Card>
@@ -22,11 +31,9 @@ export function ClerkIsland() {
   if (!key) return null;
 
   return (
-    <QueryProvider>
-      <ClerkProvider publishableKey={key}>
-        <AuthenticatedContent route={route} />
-      </ClerkProvider>
-    </QueryProvider>
+    <ClerkProvider publishableKey={key}>
+      <AuthenticatedContent route={route} />
+    </ClerkProvider>
   );
 }
 
@@ -38,24 +45,8 @@ function authenticatedRoute(pathname: string): AuthenticatedRoute {
   return eventId ? { mode: "event", eventId: Number(eventId) } : null;
 }
 
-function useAuthenticationConfig() {
-  const [key, setKey] = useState("");
-  const [error, setError] = useState("");
+function useAuthenticatedRoute() {
   const [pathname, setPathname] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    async function loadKey() {
-      const result = await fetchClerkKey();
-      if (!active) return;
-      if (Result.isSuccess(result)) setKey(result.value);
-      else setError(result.error.message);
-    }
-    void loadKey();
-    return () => {
-      active = false;
-    };
-  }, []);
 
   useEffect(() => {
     const updatePathname = () => setPathname(window.location.pathname);
@@ -64,6 +55,5 @@ function useAuthenticationConfig() {
     return () => document.removeEventListener("astro:page-load", updatePathname);
   }, []);
 
-  const route = authenticatedRoute(pathname);
-  return { key, error, route };
+  return authenticatedRoute(pathname);
 }

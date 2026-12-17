@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { useAuth } from "@clerk/react";
+import { UserButton, useAuth } from "@clerk/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert } from "@go-tickets/ui/components/alert";
+import { Badge } from "@go-tickets/ui/components/badge";
 import { Button } from "@go-tickets/ui/components/button";
 import { Card, CardContent } from "@go-tickets/ui/components/card";
 import {
@@ -9,8 +10,7 @@ import {
   participantNameKey,
   participantNameQueryOptions,
 } from "../../../features/participant-name";
-import { publicEventQueryOptions } from "../../../entities/event";
-import { TicketActions } from "../../../features/ticket-registration";
+import { MyRegistrations } from "../../../features/ticket-registration";
 import type { AuthenticatedRoute } from "./clerk-island";
 
 export function SignedInContent({
@@ -36,15 +36,16 @@ export function SignedInContent({
     );
   if (profileQuery.isPending)
     return (
-      <Card>
+      <Card className="mt-8">
         <CardContent>
           <p aria-live="polite">参加者情報を確認しています…</p>
         </CardContent>
       </Card>
     );
+  // 取得エラーは未設定と区別し、名前の入力を求めずに再試行を促す。
   if (profileQuery.isError)
     return (
-      <div className="grid justify-items-start gap-3">
+      <div className="mt-8 grid justify-items-start gap-3">
         <Alert variant="destructive">{profileQuery.error.message}</Alert>
         <Button variant="outline" onClick={() => void profileQuery.refetch()}>
           もう一度試す
@@ -53,78 +54,36 @@ export function SignedInContent({
     );
   if (!profileQuery.data || editingName)
     return (
-      <ParticipantNameForm
-        initialName={profileQuery.data || defaultName}
-        onSaved={(name) => {
-          if (!userId) return;
-          queryClient.setQueryData(participantNameKey(userId), name);
-          setEditingName(false);
-        }}
-      />
-    );
-
-  return (
-    <AuthenticatedTicketContent
-      route={route}
-      participantName={profileQuery.data}
-      onEditName={() => setEditingName(true)}
-    />
-  );
-}
-
-function AuthenticatedTicketContent({
-  route,
-  participantName,
-  onEditName,
-}: {
-  route: Exclude<AuthenticatedRoute, null>;
-  participantName: string;
-  onEditName: () => void;
-}) {
-  const eventId = route.mode === "event" ? route.eventId : null;
-  const eventQuery = useQuery({
-    ...publicEventQueryOptions(eventId ?? 0),
-    enabled: eventId !== null,
-  });
-
-  if (route.mode === "tickets")
-    return (
-      <TicketActions
-        mode="tickets"
-        eventId={0}
-        ticketTypes={[]}
-        eventEndsAt={null}
-        participantName={participantName}
-        onEditName={onEditName}
-      />
-    );
-  if (eventQuery.isPending)
-    return (
-      <Card>
-        <CardContent>
-          <p aria-live="polite">イベントの申込情報を読み込み中です。</p>
-        </CardContent>
-      </Card>
-    );
-  if (eventQuery.isError)
-    return (
-      <div className="grid justify-items-start gap-3">
-        <Alert variant="destructive">{eventQuery.error.message}</Alert>
-        <Button variant="outline" onClick={() => void eventQuery.refetch()}>
-          もう一度試す
-        </Button>
+      <div className="mt-8">
+        <ParticipantNameForm
+          initialName={profileQuery.data || defaultName}
+          onSaved={(name) => {
+            queryClient.setQueryData(participantNameKey(userId), name);
+            setEditingName(false);
+          }}
+        />
       </div>
     );
-  if (!eventQuery.data) return null;
 
   return (
-    <TicketActions
-      mode="event"
-      eventId={route.eventId}
-      ticketTypes={eventQuery.data.ticket_types}
-      eventEndsAt={eventQuery.data.ends_at}
-      participantName={participantName}
-      onEditName={onEditName}
-    />
+    <section className="mt-8">
+      <Card>
+        <CardContent>
+          <div className="flex flex-wrap items-center gap-3">
+            <Badge>ログイン中</Badge>
+            <span className="min-w-0 break-words">{profileQuery.data}</span>
+            <Button variant="ghost" size="sm" onClick={() => setEditingName(true)}>
+              参加者名を変更
+            </Button>
+            <UserButton />
+          </div>
+          {route.mode === "tickets" && (
+            <div className="mt-4">
+              <MyRegistrations />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </section>
   );
 }
