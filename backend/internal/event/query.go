@@ -21,6 +21,7 @@ type eventRow struct {
 	reserved          sql.NullInt64
 	registrationStart sql.NullString
 	registrationEnd   sql.NullString
+	registrationCount sql.NullInt64
 }
 
 func (s SQLQuery) Events(ctx context.Context) ([]Event, error) {
@@ -51,7 +52,7 @@ func (s SQLQuery) one(ctx context.Context, id int64, admin bool) (Event, error) 
 }
 
 func (s SQLQuery) read(ctx context.Context, id *int64, admin bool) ([]Event, error) {
-	query := `SELECT e.id, e.name, e.description, e.starts_at, e.ends_at, e.venue_name, e.venue_address, e.publication_status, t.id, t.name, t.capacity, t.reserved, t.registration_starts_at, t.registration_ends_at FROM events e LEFT JOIN ticket_types t ON t.event_id = e.id`
+	query := `SELECT e.id, e.name, e.description, e.starts_at, e.ends_at, e.venue_name, e.venue_address, e.publication_status, t.id, t.name, t.capacity, t.reserved, t.registration_starts_at, t.registration_ends_at, (SELECT count(*) FROM registrations r WHERE r.ticket_type_id = t.id) FROM events e LEFT JOIN ticket_types t ON t.event_id = e.id`
 	args := []any{}
 	if id != nil {
 		query += ` WHERE e.id = ?`
@@ -71,14 +72,18 @@ func (s SQLQuery) read(ctx context.Context, id *int64, admin bool) ([]Event, err
 	items := []Event{}
 	for rows.Next() {
 		var row eventRow
-		if err := rows.Scan(&row.id, &row.name, &row.description, &row.startsAt, &row.endsAt, &row.venueName, &row.venueAddress, &row.publicationStatus, &row.ticketID, &row.ticketName, &row.capacity, &row.reserved, &row.registrationStart, &row.registrationEnd); err != nil {
+		if err := rows.Scan(&row.id, &row.name, &row.description, &row.startsAt, &row.endsAt, &row.venueName, &row.venueAddress, &row.publicationStatus, &row.ticketID, &row.ticketName, &row.capacity, &row.reserved, &row.registrationStart, &row.registrationEnd, &row.registrationCount); err != nil {
 			return nil, fmt.Errorf("events scan: %w", err)
 		}
 		if len(items) == 0 || items[len(items)-1].ID != row.id {
 			items = append(items, Event{ID: row.id, Name: row.name, Description: row.description, StartsAt: nullableString(row.startsAt), EndsAt: nullableString(row.endsAt), VenueName: nullableString(row.venueName), VenueAddress: nullableString(row.venueAddress), PublicationStatus: row.publicationStatus, TicketTypes: []TicketType{}})
 		}
 		if row.ticketID.Valid {
-			items[len(items)-1].TicketTypes = append(items[len(items)-1].TicketTypes, TicketType{ID: row.ticketID.Int64, Name: row.ticketName.String, Capacity: row.capacity.Int64, Reserved: row.reserved.Int64, RegistrationStartsAt: nullableString(row.registrationStart), RegistrationEndsAt: nullableString(row.registrationEnd)})
+			ticketType := TicketType{ID: row.ticketID.Int64, Name: row.ticketName.String, Capacity: row.capacity.Int64, Reserved: row.reserved.Int64, RegistrationStartsAt: nullableString(row.registrationStart), RegistrationEndsAt: nullableString(row.registrationEnd)}
+			if admin {
+				ticketType.RegistrationCount = &row.registrationCount.Int64
+			}
+			items[len(items)-1].TicketTypes = append(items[len(items)-1].TicketTypes, ticketType)
 		}
 	}
 	if err := rows.Err(); err != nil {

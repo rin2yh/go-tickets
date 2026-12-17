@@ -46,6 +46,25 @@ func TestEvents(t *testing.T) {
 			t.Fatalf("AdminEvents() = %#v, %v", got, err)
 		}
 	})
+	t.Run("AdminEvent counts cancelled registrations", func(t *testing.T) {
+		if _, err := db.Exec(`UPDATE registrations SET status = 'cancelled' WHERE ticket_type_id = 11`); err != nil {
+			t.Fatal(err)
+		}
+		got, err := query.AdminEvent(ctx, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts := map[int64]int64{}
+		for _, ticketType := range got.TicketTypes {
+			if ticketType.RegistrationCount == nil {
+				t.Fatalf("ticket type %d has no registration count", ticketType.ID)
+			}
+			counts[ticketType.ID] = *ticketType.RegistrationCount
+		}
+		if want := map[int64]int64{11: 1, 12: 1}; !reflect.DeepEqual(counts, want) {
+			t.Fatalf("registration counts = %v; want %v", counts, want)
+		}
+	})
 	t.Run("AdminEvent returns drafts", func(t *testing.T) {
 		got, err := query.AdminEvent(ctx, draftID)
 		if err != nil || got.ID != draftID || got.PublicationStatus != "draft" {

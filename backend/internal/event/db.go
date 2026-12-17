@@ -19,6 +19,8 @@ type TicketType struct {
 	Reserved             int64   `json:"reserved"`
 	RegistrationStartsAt *string `json:"registration_starts_at"`
 	RegistrationEndsAt   *string `json:"registration_ends_at"`
+	// RegistrationCount includes cancelled registrations and is returned only to administrators.
+	RegistrationCount *int64 `json:"registration_count,omitempty"`
 }
 
 type Event struct {

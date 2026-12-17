@@ -78,8 +78,8 @@ func (s SQLCommand) Register(ctx context.Context, typeID int64, userID string) e
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return ErrDuplicate
 		}
-		// A ticket type deleted between lookup and insert leaves a dangling reference.
-		if strings.Contains(err.Error(), "FOREIGN KEY constraint failed") {
+		// The ticket type may have been deleted after the participant opened the page.
+		if strings.Contains(err.Error(), "ticket_type_not_found") || strings.Contains(err.Error(), "FOREIGN KEY constraint failed") {
 			return ErrTicketTypeNotFound
 		}
 		return fmt.Errorf("register: %w", err)

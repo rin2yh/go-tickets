@@ -10,6 +10,7 @@ import (
 	"github.com/rin2yh/go-tickets/internal/event"
 	"github.com/rin2yh/go-tickets/internal/test/store"
 	"github.com/rin2yh/go-tickets/internal/ticket"
+	"github.com/rin2yh/go-tickets/x/test"
 )
 
 func TestSQLCommand(t *testing.T) {
@@ -160,5 +161,59 @@ func assertRegistrationStatus(t *testing.T, db *sql.DB, typeID int64, userID, wa
 	}
 	if got != want {
 		t.Fatalf("registration status = %q; want %q", got, want)
+	}
+}
+
+func TestDeleteTicketTypePolicy(t *testing.T) {
+	type input struct {
+		setup string
+		id    int64
+	}
+	type want struct{ err error }
+	testx.NewTable[input, want](t,
+		testx.NewCase("active registration", input{id: 12}, want{err: ticket.ErrHasRegistrations}),
+		testx.NewCase("cancelled registration only", input{setup: `UPDATE registrations SET status = 'cancelled' WHERE ticket_type_id = 11`, id: 11}, want{err: ticket.ErrHasRegistrations}),
+		testx.NewCase("unregistered ticket type with sibling", input{id: 30}, want{}),
+		testx.NewCase("last ticket type of published event", input{setup: `INSERT INTO ticket_types(id, event_id, name, capacity, registration_starts_at, registration_ends_at) VALUES (31, 3, 'Only', 1, '2000-01-01T00:00:00Z', '2099-01-01T00:00:00Z')`, id: 31}, want{err: ticket.ErrLastTicketOfPublished}),
+		testx.NewCase("last ticket type of draft event", input{setup: `INSERT INTO events(id, name) VALUES (4, 'Draft'); INSERT INTO ticket_types(id, event_id, name, capacity) VALUES (41, 4, 'Only', 1)`, id: 41}, want{}),
+		testx.NewCase("missing ticket type", input{id: 404}, want{err: ticket.ErrTicketTypeNotFound}),
+	).Run(func(t *testing.T, in input, want want) {
+		db := store.NewDB(t)
+		store.Seed(t, db)
+		if in.setup != "" {
+			if _, err := db.Exec(in.setup); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c := ticket.SQLCommand{DB: db}
+		ctx := context.Background()
+		if err := c.DeleteTicketType(ctx, in.id); !errors.Is(err, want.err) {
+			t.Fatalf("DeleteTicketType() error = %v; want %v", err, want.err)
+		}
+		var remaining int
+		if err := db.QueryRow(`SELECT count(*) FROM ticket_types WHERE id = ?`, in.id).Scan(&remaining); err != nil {
+			t.Fatal(err)
+		}
+		if deleted := remaining == 0; deleted != (want.err == nil || errors.Is(want.err, ticket.ErrTicketTypeNotFound)) {
+			t.Fatalf("ticket type %d remaining = %d", in.id, remaining)
+		}
+		if want.err == nil {
+			if err := c.DeleteTicketType(ctx, in.id); !errors.Is(err, ticket.ErrTicketTypeNotFound) {
+				t.Fatalf("second DeleteTicketType() error = %v; want not found", err)
+			}
+		}
+	})
+}
+
+func TestRegisterDeletedTicketType(t *testing.T) {
+	db := store.NewDB(t)
+	store.Seed(t, db)
+	c := ticket.SQLCommand{DB: db}
+	ctx := context.Background()
+	if err := c.DeleteTicketType(ctx, 30); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Register(ctx, 30, "late"); !errors.Is(err, ticket.ErrTicketTypeNotFound) {
+		t.Fatalf("Register() error = %v; want ticket type not found", err)
 	}
 }

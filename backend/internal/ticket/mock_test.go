@@ -11,7 +11,7 @@ import (
 type fakeStore struct {
 	registerErr, cancelErr, statusErr, adminErr, adminRegistrationsErr error
 	registrationsErr, createTicketTypeErr, updateTicketTypeErr         error
-	deleteTicketTypeErr                                                error
+	deleteTicketTypeErr, deleteEventErr                                error
 	admin                                                              bool
 	registeredUser, cancelledUser, adminUser                           string
 	statusID, registrationsEventID                                     int64
@@ -75,4 +75,4 @@ func (f *fakeStore) UpdateTicketType(context.Context, int64, ticket.TicketTypeIn
 	return f.updateTicketTypeErr
 }
 func (f *fakeStore) DeleteTicketType(context.Context, int64) error { return f.deleteTicketTypeErr }
-func (f *fakeStore) DeleteEvent(context.Context, int64) error      { return nil }
+func (f *fakeStore) DeleteEvent(context.Context, int64) error      { return f.deleteEventErr }
