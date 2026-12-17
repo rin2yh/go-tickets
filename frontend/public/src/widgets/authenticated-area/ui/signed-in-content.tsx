@@ -5,11 +5,8 @@ import { Alert } from "@go-tickets/ui/components/alert";
 import { Badge } from "@go-tickets/ui/components/badge";
 import { Button } from "@go-tickets/ui/components/button";
 import { Card, CardContent } from "@go-tickets/ui/components/card";
-import {
-  ParticipantNameForm,
-  participantNameKey,
-  participantNameQueryOptions,
-} from "../../../features/participant-name";
+import { participantNameKey, participantNameQueryOptions } from "../../../entities/participant";
+import { ParticipantNameForm } from "../../../features/participant-name";
 import { MyRegistrations } from "../../../features/ticket-registration";
 import type { AuthenticatedRoute } from "./clerk-island";
 

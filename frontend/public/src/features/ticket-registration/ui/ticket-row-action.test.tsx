@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type PublicTicketType, publicEventQueryOptions } from "../../../entities/event";
+import { participantNameKey } from "../../../entities/participant";
 import type { AuthProviderStatus } from "../../../shared/lib/auth";
 import { TicketRowAction } from "./ticket-row-action";
 
@@ -40,9 +41,24 @@ function EventQueryObserver() {
   return <span>{query.data?.name}</span>;
 }
 
+type FetchHandler = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
+// 参加者名の取得（/api/profile）は既定で設定済みとして返し、それ以外を handler へ渡す。
+function stubApi(
+  handler: FetchHandler,
+  profile: () => Promise<Response> = async () => Response.json({ name: "参加者" }),
+) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      input === "/api/profile" ? profile() : handler(input, init),
+    ),
+  );
+}
+
 function renderRow(ticket = openTicket(), extra?: ReactNode) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       {extra}
       <TicketRowAction
@@ -60,6 +76,7 @@ function renderRow(ticket = openTicket(), extra?: ReactNode) {
       </TicketRowAction>
     </QueryClientProvider>,
   );
+  return Object.assign(view, { queryClient });
 }
 
 function signedIn() {
@@ -80,7 +97,7 @@ afterEach(() => {
 describe("券種行の申込操作", () => {
   it("未ログインでは受付状態を示し、申込ボタンからログインへ誘導する", () => {
     const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    stubApi(fetchMock);
 
     renderRow();
 
@@ -131,7 +148,7 @@ describe("券種行の申込操作", () => {
           resolveHistory = resolve;
         }),
     );
-    vi.stubGlobal("fetch", fetchMock);
+    stubApi(fetchMock);
 
     renderRow();
 
@@ -145,8 +162,7 @@ describe("券種行の申込操作", () => {
   it("申込すると同じ行で申込済みとキャンセルを表示する", async () => {
     signedIn();
     let registered = false;
-    vi.stubGlobal(
-      "fetch",
+    stubApi(
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (input === "/api/registrations" && !init?.method)
           return Response.json(
@@ -183,8 +199,7 @@ describe("券種行の申込操作", () => {
 
   it("キャンセル済みの券種は再申込できないことを示す", async () => {
     signedIn();
-    vi.stubGlobal(
-      "fetch",
+    stubApi(
       vi.fn(async () =>
         Response.json([
           { ticket_type_id: 7, event_name: "Event", ticket_name: "General", status: "cancelled" },
@@ -207,7 +222,7 @@ describe("券種行の申込操作", () => {
         return Response.json({ error: "registration_ended" }, { status: 400 });
       throw new Error(`Unexpected request: ${input}`);
     });
-    vi.stubGlobal("fetch", fetchMock);
+    stubApi(fetchMock);
 
     renderRow();
 
@@ -222,8 +237,7 @@ describe("券種行の申込操作", () => {
   it("申込履歴の取得失敗を表示し、再試行で回復する", async () => {
     signedIn();
     let historyRequests = 0;
-    vi.stubGlobal(
-      "fetch",
+    stubApi(
       vi.fn(async () => {
         historyRequests += 1;
         if (historyRequests === 1) throw new TypeError("history unavailable");
@@ -246,8 +260,7 @@ describe("券種行の申込操作", () => {
     signedIn();
     let historyRequests = 0;
     let eventRequests = 0;
-    vi.stubGlobal(
-      "fetch",
+    stubApi(
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (input === "/api/registrations" && !init?.method) {
           historyRequests += 1;
@@ -283,5 +296,57 @@ describe("券種行の申込操作", () => {
     expect(screen.queryByText(/状態を更新できませんでした/)).toBeNull();
     expect(historyRequests).toBe(3);
     expect(eventRequests).toBe(3);
+  });
+
+  it("参加者名が未設定なら申込ボタンを無効にし、参加者名の設定へ案内する", async () => {
+    signedIn();
+    stubApi(
+      async () => Response.json([]),
+      async () => Response.json({ name: "" }),
+    );
+
+    const { queryClient } = renderRow();
+
+    expect(await screen.findByText(/参加者名の設定が必要です/)).toBeTruthy();
+    const button = screen.getByRole("button", { name: "Generalを申し込む" });
+    expect(button.hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByText(/参加者情報を取得できない/)).toBeNull();
+
+    queryClient.setQueryData(participantNameKey("user_1"), "参加者");
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+    expect(screen.queryByText(/参加者名の設定が必要です/)).toBeNull();
+  });
+
+  it("参加者情報の取得に失敗したら未設定とは区別して申込ボタンを無効にする", async () => {
+    signedIn();
+    stubApi(
+      async () => Response.json([]),
+      async () => new Response(null, { status: 500 }),
+    );
+
+    renderRow();
+
+    expect(await screen.findByText(/参加者情報を取得できないため申し込めません/)).toBeTruthy();
+    expect(screen.queryByText(/参加者名の設定が必要です/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Generalを申し込む" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+  });
+
+  it("参加者名が未設定でも申込済みの券種はキャンセルできる", async () => {
+    signedIn();
+    stubApi(
+      async () =>
+        Response.json([
+          { ticket_type_id: 7, event_name: "Event", ticket_name: "General", status: "active" },
+        ]),
+      async () => Response.json({ name: "" }),
+    );
+
+    renderRow();
+
+    const cancel = await screen.findByRole("button", { name: "Generalの申込をキャンセル" });
+    await waitFor(() => expect(cancel.hasAttribute("disabled")).toBe(false));
+    expect(screen.queryByText(/参加者名の設定が必要です/)).toBeNull();
   });
 });
