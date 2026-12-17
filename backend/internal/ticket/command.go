@@ -31,6 +31,30 @@ func (s SQLCommand) UpdateTicketType(ctx context.Context, id int64, input Ticket
 	return nil
 }
 
+// DeleteTicketType physically deletes a ticket type. The
+// ticket_types_guard_delete trigger rejects ticket types with registrations
+// (including cancelled ones) and the last ticket type of a published event.
+func (s SQLCommand) DeleteTicketType(ctx context.Context, id int64) error {
+	result, err := s.DB.ExecContext(ctx, `DELETE FROM ticket_types WHERE id = ?`, id)
+	if err != nil {
+		switch {
+		case strings.Contains(err.Error(), "has_registrations"):
+			return ErrHasRegistrations
+		case strings.Contains(err.Error(), "last_ticket_of_published_event"):
+			return ErrLastTicketOfPublished
+		}
+		return fmt.Errorf("delete ticket type: %w", err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrTicketTypeNotFound
+	}
+	return nil
+}
+
 func (s SQLCommand) Register(ctx context.Context, typeID int64, userID string) error {
 	// The trigger performs the conditional counter update in the same SQLite statement.
 	// RAISE(ABORT) rolls the INSERT back when the UPDATE affects zero rows.
@@ -53,6 +77,10 @@ func (s SQLCommand) Register(ctx context.Context, typeID int64, userID string) e
 		}
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return ErrDuplicate
+		}
+		// The ticket type may have been deleted after the participant opened the page.
+		if strings.Contains(err.Error(), "ticket_type_not_found") || strings.Contains(err.Error(), "FOREIGN KEY constraint failed") {
+			return ErrTicketTypeNotFound
 		}
 		return fmt.Errorf("register: %w", err)
 	}

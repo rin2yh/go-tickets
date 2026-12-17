@@ -5,6 +5,8 @@ export interface TicketType {
   reserved: number;
   registration_starts_at: string | null;
   registration_ends_at: string | null;
+  /** 取消済みを含む申込数。管理 API のみが返す。 */
+  registration_count?: number;
 }
 
 export interface Event {

@@ -50,5 +50,7 @@ func main() {
 	mux.Handle("PUT /api/events/{id}", adminOnly(http.HandlerFunc(events.UpdateEvent)))
 	mux.Handle("POST /api/events/{id}/ticket-types", adminOnly(http.HandlerFunc(handler.CreateTicketType)))
 	mux.Handle("PUT /api/ticket-types/{id}", adminOnly(http.HandlerFunc(handler.UpdateTicketType)))
+	mux.Handle("DELETE /api/events/{id}", adminOnly(http.HandlerFunc(events.DeleteEvent)))
+	mux.Handle("DELETE /api/ticket-types/{id}", adminOnly(http.HandlerFunc(handler.DeleteTicketType)))
 	workers.Serve(authenticator.Wrap(mux))
 }

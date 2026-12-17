@@ -18,6 +18,9 @@ var (
 	ErrRegistrationNotStarted = errors.New("registration_not_started")
 	ErrRegistrationEnded      = errors.New("registration_ended")
 	ErrEventEnded             = errors.New("event_ended")
+	ErrTicketTypeNotFound     = errors.New("ticket_type_not_found")
+	ErrHasRegistrations       = errors.New("has_registrations")
+	ErrLastTicketOfPublished  = errors.New("last_ticket_of_published_event")
 )
 
 type Status struct {
@@ -60,6 +63,7 @@ type Command interface {
 	Cancel(context.Context, int64, string) error
 	CreateTicketType(context.Context, int64, TicketTypeInput) (int64, error)
 	UpdateTicketType(context.Context, int64, TicketTypeInput) error
+	DeleteTicketType(context.Context, int64) error
 }
 
 type Query interface {
