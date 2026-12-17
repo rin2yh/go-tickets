@@ -34,6 +34,11 @@ test("guest browses events on a narrow screen without horizontal overflow", asyn
     expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
   }
 
+  // 横スクロールの有無はページ全体の幅でしか判定できないため、ここだけ DOM の値を読む。
+  // oxlint-disable-next-line eslint-js/no-restricted-properties
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(scrollWidth).toBeLessThanOrEqual(viewport.width);
+
   const buttonBox = await signInButton.boundingBox();
   expect(buttonBox!.width).toBeLessThan(viewport.width / 2);
 });
