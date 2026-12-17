@@ -52,7 +52,13 @@ func (s SQLQuery) one(ctx context.Context, id int64, admin bool) (Event, error) 
 }
 
 func (s SQLQuery) read(ctx context.Context, id *int64, admin bool) ([]Event, error) {
-	query := `SELECT e.id, e.name, e.description, e.starts_at, e.ends_at, e.venue_name, e.venue_address, e.publication_status, t.id, t.name, t.capacity, t.reserved, t.registration_starts_at, t.registration_ends_at, (SELECT count(*) FROM registrations r WHERE r.ticket_type_id = t.id) FROM events e LEFT JOIN ticket_types t ON t.event_id = e.id`
+	// Registration counts are for administrators only; public reads select NULL
+	// so they do not scan registrations.
+	registrationCount := `NULL`
+	if admin {
+		registrationCount = `(SELECT count(*) FROM registrations r WHERE r.ticket_type_id = t.id)`
+	}
+	query := `SELECT e.id, e.name, e.description, e.starts_at, e.ends_at, e.venue_name, e.venue_address, e.publication_status, t.id, t.name, t.capacity, t.reserved, t.registration_starts_at, t.registration_ends_at, ` + registrationCount + ` FROM events e LEFT JOIN ticket_types t ON t.event_id = e.id`
 	args := []any{}
 	if id != nil {
 		query += ` WHERE e.id = ?`
@@ -80,7 +86,7 @@ func (s SQLQuery) read(ctx context.Context, id *int64, admin bool) ([]Event, err
 		}
 		if row.ticketID.Valid {
 			ticketType := TicketType{ID: row.ticketID.Int64, Name: row.ticketName.String, Capacity: row.capacity.Int64, Reserved: row.reserved.Int64, RegistrationStartsAt: nullableString(row.registrationStart), RegistrationEndsAt: nullableString(row.registrationEnd)}
-			if admin {
+			if row.registrationCount.Valid {
 				ticketType.RegistrationCount = &row.registrationCount.Int64
 			}
 			items[len(items)-1].TicketTypes = append(items[len(items)-1].TicketTypes, ticketType)

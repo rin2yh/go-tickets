@@ -29,6 +29,17 @@ func TestEvents(t *testing.T) {
 			t.Fatalf("Events() = %#v, %v; want %#v", got, err, want)
 		}
 	})
+	t.Run("Event omits registration counts for the public", func(t *testing.T) {
+		got, err := query.Event(ctx, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ticketType := range got.TicketTypes {
+			if ticketType.RegistrationCount != nil {
+				t.Fatalf("public ticket type %d exposes registration count %d", ticketType.ID, *ticketType.RegistrationCount)
+			}
+		}
+	})
 	t.Run("Event returns a published event", func(t *testing.T) {
 		got, err := query.Event(ctx, 1)
 		if err != nil || !reflect.DeepEqual(got, want[0]) {
