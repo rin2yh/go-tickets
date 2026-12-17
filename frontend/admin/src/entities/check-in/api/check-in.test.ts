@@ -5,17 +5,17 @@ import { buildCheckInsQueryOptions, updateCheckIn } from "./check-in";
 
 const token = async () => "token";
 
+const execute = (q = "") =>
+  new QueryClient({ defaultOptions: { queries: { retry: false } } }).fetchQuery(
+    buildCheckInsQueryOptions("42", q, 2, token),
+  );
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe("check-in query", () => {
-  const execute = (q = "") =>
-    new QueryClient({ defaultOptions: { queries: { retry: false } } }).fetchQuery(
-      buildCheckInsQueryOptions("42", q, 2, token),
-    );
-
   it("requests the event attendees with the encoded search", async () => {
     const page = { items: [], total: 0, active: 3, checked_in: 1 };
     const fetchMock = vi.fn(async () => Response.json(page));
