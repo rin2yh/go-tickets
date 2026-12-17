@@ -1,9 +1,6 @@
 minimumReleaseAge: 10080
 minimumReleaseAgeStrict: true
 minimumReleaseAgeIgnoreMissingTime: false
-# Adopt the security fix for GHSA-ghv9-86vm-4v8m without waiting seven days.
-minimumReleaseAgeExclude:
-  - cross-spawn@7.1.0
 
 packages:
   - public
@@ -13,8 +10,8 @@ packages:
 
 catalog:
   "@praha/byethrow": 0.13.0
-  "@clerk/react": 6.19.6
-  "@rolldown/plugin-babel": 0.3.1
+  "@clerk/react": 6.20.1
+  "@rolldown/plugin-babel": 0.3.2
   "@testing-library/react": ^16.3.3
   "@types/react": 19.3.0
   "@types/react-dom": 19.3.0
@@ -35,8 +32,8 @@ allowBuilds:
   unrs-resolver: true
 
 overrides:
-  # Remove when ESLint requires the fix for GHSA-ghv9-86vm-4v8m.
-  cross-spawn: 7.1.0
+  # Remove when ESLint requires the fixes for GHSA-ghv9-86vm-4v8m and GHSA-w3gc-668g-rf8f.
+  cross-spawn: 7.1.2
   # Remove after eslint-plugin-boundaries 7.2.1 meets minimumReleaseAge and is adopted.
   handlebars: 4.7.10
 
