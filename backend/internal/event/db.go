@@ -6,7 +6,11 @@ import (
 	"errors"
 )
 
-var ErrNotFound = errors.New("event_not_found")
+var (
+	ErrNotFound         = errors.New("event_not_found")
+	ErrPublished        = errors.New("event_published")
+	ErrHasRegistrations = errors.New("has_registrations")
+)
 
 type TicketType struct {
 	ID                   int64   `json:"id"`
@@ -49,6 +53,7 @@ type Query interface {
 type Command interface {
 	CreateEvent(context.Context, EventInput) (int64, error)
 	UpdateEvent(context.Context, int64, EventInput) error
+	DeleteEvent(context.Context, int64) error
 }
 
 type SQLQuery struct{ DB *sql.DB }

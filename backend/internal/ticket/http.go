@@ -77,6 +77,8 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		httpx.WriteJSON(w, http.StatusCreated, map[string]string{"status": "registered"})
+	case errors.Is(err, ErrTicketTypeNotFound):
+		httpx.WriteError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrSoldOut), errors.Is(err, ErrDuplicate), errors.Is(err, ErrUnpublished), errors.Is(err, ErrRegistrationNotStarted), errors.Is(err, ErrRegistrationEnded), errors.Is(err, ErrEventEnded):
 		httpx.WriteJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	default:
@@ -191,6 +193,24 @@ func (h *Handler) UpdateTicketType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeAdminMutationResult(w, h.commands.UpdateTicketType(r.Context(), id, TicketTypeInput{Name: name, Capacity: input.Capacity, RegistrationStartsAt: input.RegistrationStartsAt, RegistrationEndsAt: input.RegistrationEndsAt}))
+}
+
+func (h *Handler) DeleteTicketType(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id", "invalid_ticket_type_id")
+	if !ok {
+		return
+	}
+	err := h.commands.DeleteTicketType(r.Context(), id)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, ErrTicketTypeNotFound):
+		httpx.WriteError(w, http.StatusNotFound, "not_found")
+	case errors.Is(err, ErrHasRegistrations), errors.Is(err, ErrLastTicketOfPublished):
+		httpx.WriteError(w, http.StatusConflict, err.Error())
+	default:
+		httpx.WriteError(w, http.StatusInternalServerError, "database_error")
+	}
 }
 
 func pathID(w http.ResponseWriter, r *http.Request, key, errorCode string) (int64, bool) {

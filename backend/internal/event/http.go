@@ -121,6 +121,24 @@ func (h *Handler) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (h *Handler) DeleteEvent(w http.ResponseWriter, r *http.Request) {
+	id, ok := eventID(w, r)
+	if !ok {
+		return
+	}
+	err := h.commands.DeleteEvent(r.Context(), id)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, ErrNotFound):
+		httpx.WriteError(w, http.StatusNotFound, "not_found")
+	case errors.Is(err, ErrPublished), errors.Is(err, ErrHasRegistrations):
+		httpx.WriteError(w, http.StatusConflict, err.Error())
+	default:
+		httpx.WriteError(w, http.StatusInternalServerError, "database_error")
+	}
+}
+
 type eventBody struct {
 	Name              string  `json:"name"`
 	Description       string  `json:"description"`
