@@ -164,45 +164,73 @@ func assertRegistrationStatus(t *testing.T, db *sql.DB, typeID int64, userID, wa
 	}
 }
 
-func TestDeleteTicketTypePolicy(t *testing.T) {
+func TestDeleteTicketTypeAllowed(t *testing.T) {
 	type input struct {
 		setup string
 		id    int64
 	}
-	type want struct{ err error }
+	type want struct{}
 	testx.NewTable[input, want](t,
-		testx.NewCase("active registration", input{id: 12}, want{err: ticket.ErrHasRegistrations}),
-		testx.NewCase("cancelled registration only", input{setup: `UPDATE registrations SET status = 'cancelled' WHERE ticket_type_id = 11`, id: 11}, want{err: ticket.ErrHasRegistrations}),
 		testx.NewCase("unregistered ticket type with sibling", input{id: 30}, want{}),
-		testx.NewCase("last ticket type of published event", input{setup: `INSERT INTO ticket_types(id, event_id, name, capacity, registration_starts_at, registration_ends_at) VALUES (31, 3, 'Only', 1, '2000-01-01T00:00:00Z', '2099-01-01T00:00:00Z')`, id: 31}, want{err: ticket.ErrLastTicketOfPublished}),
 		testx.NewCase("last ticket type of draft event", input{setup: `INSERT INTO events(id, name) VALUES (4, 'Draft'); INSERT INTO ticket_types(id, event_id, name, capacity) VALUES (41, 4, 'Only', 1)`, id: 41}, want{}),
-		testx.NewCase("missing ticket type", input{id: 404}, want{err: ticket.ErrTicketTypeNotFound}),
-	).Run(func(t *testing.T, in input, want want) {
-		db := store.NewDB(t)
-		store.Seed(t, db)
-		if in.setup != "" {
-			if _, err := db.Exec(in.setup); err != nil {
-				t.Fatal(err)
-			}
-		}
+	).Run(func(t *testing.T, in input, _ want) {
+		db := seededDB(t, in.setup)
 		c := ticket.SQLCommand{DB: db}
 		ctx := context.Background()
-		if err := c.DeleteTicketType(ctx, in.id); !errors.Is(err, want.err) {
-			t.Fatalf("DeleteTicketType() error = %v; want %v", err, want.err)
+		if err := c.DeleteTicketType(ctx, in.id); err != nil {
+			t.Fatalf("DeleteTicketType() error = %v", err)
 		}
-		var remaining int
-		if err := db.QueryRow(`SELECT count(*) FROM ticket_types WHERE id = ?`, in.id).Scan(&remaining); err != nil {
-			t.Fatal(err)
-		}
-		if deleted := remaining == 0; deleted != (want.err == nil || errors.Is(want.err, ticket.ErrTicketTypeNotFound)) {
+		if remaining := ticketTypeRows(t, db, in.id); remaining != 0 {
 			t.Fatalf("ticket type %d remaining = %d", in.id, remaining)
 		}
-		if want.err == nil {
-			if err := c.DeleteTicketType(ctx, in.id); !errors.Is(err, ticket.ErrTicketTypeNotFound) {
-				t.Fatalf("second DeleteTicketType() error = %v; want not found", err)
-			}
+		if err := c.DeleteTicketType(ctx, in.id); !errors.Is(err, ticket.ErrTicketTypeNotFound) {
+			t.Fatalf("second DeleteTicketType() error = %v; want not found", err)
 		}
 	})
+}
+
+func TestDeleteTicketTypeRejected(t *testing.T) {
+	type input struct {
+		setup string
+		id    int64
+	}
+	type want struct {
+		err       error
+		remaining int
+	}
+	testx.NewTable[input, want](t,
+		testx.NewCase("active registration", input{id: 12}, want{err: ticket.ErrHasRegistrations, remaining: 1}),
+		testx.NewCase("cancelled registration only", input{setup: `UPDATE registrations SET status = 'cancelled' WHERE ticket_type_id = 11`, id: 11}, want{err: ticket.ErrHasRegistrations, remaining: 1}),
+		testx.NewCase("last ticket type of published event", input{setup: `INSERT INTO ticket_types(id, event_id, name, capacity, registration_starts_at, registration_ends_at) VALUES (31, 3, 'Only', 1, '2000-01-01T00:00:00Z', '2099-01-01T00:00:00Z')`, id: 31}, want{err: ticket.ErrLastTicketOfPublished, remaining: 1}),
+		testx.NewCase("missing ticket type", input{id: 404}, want{err: ticket.ErrTicketTypeNotFound}),
+	).Run(func(t *testing.T, in input, want want) {
+		db := seededDB(t, in.setup)
+		if err := (ticket.SQLCommand{DB: db}).DeleteTicketType(context.Background(), in.id); !errors.Is(err, want.err) {
+			t.Fatalf("DeleteTicketType() error = %v; want %v", err, want.err)
+		}
+		if remaining := ticketTypeRows(t, db, in.id); remaining != want.remaining {
+			t.Fatalf("ticket type %d remaining = %d; want %d", in.id, remaining, want.remaining)
+		}
+	})
+}
+
+func seededDB(t *testing.T, setup string) *sql.DB {
+	t.Helper()
+	db := store.NewDB(t)
+	store.Seed(t, db)
+	if _, err := db.Exec(setup); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+func ticketTypeRows(t *testing.T, db *sql.DB, id int64) int {
+	t.Helper()
+	var remaining int
+	if err := db.QueryRow(`SELECT count(*) FROM ticket_types WHERE id = ?`, id).Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	return remaining
 }
 
 func TestRegisterDeletedTicketType(t *testing.T) {
