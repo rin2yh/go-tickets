@@ -5,7 +5,13 @@ root=$(git rev-parse --show-toplevel)
 cd "$root"
 
 echo "The commit is already created; post-commit checks cannot undo it."
+changed=$(git diff-tree --no-commit-id --name-only -r HEAD)
 mise run lint-architecture
-mise run audit-frontend
+if printf '%s\n' "$changed" | grep -Eq '^frontend/(pnpm-lock\.yaml|pnpm-workspace\.yaml|(.+/)?package\.json)$'; then
+  mise run audit-frontend
+fi
+if printf '%s\n' "$changed" | grep -Eq '^(backend/go\.(mod|sum)|mise\.toml)$'; then
+  mise run audit-backend
+fi
 mise run typecheck-frontend
 mise run dry

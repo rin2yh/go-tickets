@@ -18,18 +18,18 @@ jobs:
       contents: read
     steps:
       - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: &checkout-action actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - &setup-node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
+        uses: &setup-node-action actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: &setup-node-with
           node-version: 26.7.0
       - &setup-pnpm
-        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-        with:
+        uses: &setup-pnpm-action pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with: &setup-pnpm-with
           version: 11.5.1
       - &install-frontend
         id: frontend_dependencies
-        run: pnpm install --frozen-lockfile
+        run: &install-frontend-run pnpm install --frozen-lockfile
         working-directory: frontend
       - name: Lint ${{ matrix.app }}
         run: pnpm --filter @go-tickets/${{ matrix.app }} lint
@@ -72,8 +72,8 @@ jobs:
     steps:
       - *checkout
       - &setup-go
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
-        with:
+        uses: &setup-go-action actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with: &setup-go-with
           go-version-file: backend/go.mod
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
@@ -94,18 +94,75 @@ jobs:
       - name: Report coverage
         uses: k1LoW/octocov-action@a167dc0dee441b7ffc45e1b862ab55ec0d87f278 # v1.5.2
 
+  # Pull requests only audit when they change dependencies; audit.yml reports
+  # advisories published later against unchanged dependencies.
   audit:
     name: Audit frontend dependencies
     runs-on: *ubuntu
     permissions:
       contents: read
+      pull-requests: read
+    env:
+      DEPENDENCY_FILES: '^(frontend/(pnpm-lock\.yaml|pnpm-workspace\.yaml|(.+/)?package\.json)|\.github/workflows/ci\.yml)$'
     steps:
-      - *checkout
-      - *setup-node
-      - *setup-pnpm
-      - *install-frontend
-      - run: pnpm audit --audit-level=high
+      - &detect-dependency-changes
+        id: changes
+        name: Detect dependency changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(gh pr diff "$PR_NUMBER" --repo "$REPOSITORY" --name-only)
+          if printf '%s\n' "$files" | grep -Eq "$DEPENDENCY_FILES"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No dependency files changed; skipping the audit."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: &dependency-changed steps.changes.outputs.changed == 'true'
+        uses: *checkout-action
+      - if: *dependency-changed
+        uses: *setup-node-action
+        with: *setup-node-with
+      - if: *dependency-changed
+        uses: *setup-pnpm-action
+        with: *setup-pnpm-with
+      - if: *dependency-changed
+        run: *install-frontend-run
         working-directory: frontend
+      - if: *dependency-changed
+        run: pnpm audit --audit-level=high
+        working-directory: frontend
+
+  go-audit:
+    name: Audit Go dependencies
+    runs-on: *ubuntu
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      DEPENDENCY_FILES: '^(backend/go\.(mod|sum)|mise\.toml|\.github/workflows/ci\.yml)$'
+    steps:
+      - *detect-dependency-changes
+      - if: *dependency-changed
+        uses: *checkout-action
+      - if: *dependency-changed
+        uses: *setup-go-action
+        with: *setup-go-with
+      - name: Run govulncheck
+        if: *dependency-changed
+        working-directory: backend
+        run: |
+          go tool govulncheck ./...
+          # `go tool` would build govulncheck itself for js/wasm, so run the
+          # native binary and switch only the target for the Worker entrypoints.
+          GOOS=js GOARCH=wasm "$(go tool -n govulncheck)" ./cmd/...
 
   worker:
     name: Build and dry-run ${{ matrix.name }} Worker
