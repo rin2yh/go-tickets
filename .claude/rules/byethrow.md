@@ -1,3 +1,8 @@
+---
+paths:
+  - "frontend/**/*.{ts,tsx}"
+---
+
 # frontend の byethrow 規約
 
 以下は `frontend/` 配下の `.ts` と `.tsx` を編集するときだけ適用します。
