@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { config as loadEnv } from "dotenv";
+import { setDefaultResultOrder } from "node:dns";
 import { fileURLToPath } from "node:url";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -11,6 +12,10 @@ if (!process.env.CLERK_SECRET_KEY) {
     "Set CLERK_SECRET_KEY in .dev.vars or the process environment before running E2E.",
   );
 }
+
+// @clerk/testing は FAPI へのリクエストを route.fetch で中継する。Playwright の接続は IPv6 を先に試し、
+// 届かないと IPv4 へ切り替えるまで 5 秒待つため、IPv6 が外へ出られない環境では Clerk の読込が止まって見える。
+setDefaultResultOrder("ipv4first");
 
 export default defineConfig({
   testDir: "./tests",

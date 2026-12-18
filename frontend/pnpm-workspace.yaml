@@ -36,6 +36,8 @@ overrides:
   cross-spawn: 7.1.2
   # Remove after eslint-plugin-boundaries 7.2.1 meets minimumReleaseAge and is adopted.
   handlebars: 4.7.10
+  # Remove when svgo depends on css-what >=8.1.0 (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff).
+  css-what: 8.1.0
 
 # `eslint-plugin-boundaries` consumes only repository-defined patterns; braces has no patched release.
 auditConfig:
