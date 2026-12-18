@@ -22,8 +22,8 @@ github.com/alecthomas/repr v0.2.0/go.mod h1:Fr0507jx4eOXV7AlPV6AVZLYrLIuIeSOWtW5
 github.com/andybalholm/cascadia v1.3.1 h1:nhxRkql1kdYCc8Snf7D5/D3spOX+dBgjA6u8x004T2c=
 github.com/andybalholm/cascadia v1.3.1/go.mod h1:R4bJ1UQfqADjvDa4P6HZHLh/3OxWWEqc0Sk8XGwHqvA=
 github.com/census-instrumentation/opencensus-proto v0.2.1/go.mod h1:f6KPmirojxKA12rnyqOA5BBL4O983OfeGPqjHWSTneU=
-github.com/clerk/clerk-sdk-go/v2 v2.11.1 h1:3g/35BTg8Jdxw+6BnOqqBTKoob2rbfI/SVhAe+DpquU=
-github.com/clerk/clerk-sdk-go/v2 v2.11.1/go.mod h1:MlQL/EllYKmTmwweGBfEtK3aOVTeKi3KelsBDCpMPbI=
+github.com/clerk/clerk-sdk-go/v2 v2.12.0 h1:FiH4zgf7p8SmeltAxNb/lONTfj3vi6bjMWnQIWyyKg0=
+github.com/clerk/clerk-sdk-go/v2 v2.12.0/go.mod h1:MlQL/EllYKmTmwweGBfEtK3aOVTeKi3KelsBDCpMPbI=
 github.com/client9/misspell v0.3.4/go.mod h1:qj6jICC3Q7zFZvVWo7KLAzC3yx5G7kyvSDkc90ppPyw=
 github.com/cncf/udpa/go v0.0.0-20191209042840-269d4d468f6f/go.mod h1:M8M6+tZqaGXZJjfX53e64911xZQV5JYwmTeXPW+k8Sc=
 github.com/cpuguy83/go-md2man/v2 v2.0.3/go.mod h1:tgQtvFlXSQOSOSIRvRPT7W67SCa46tRHOmNcaadrF8o=
