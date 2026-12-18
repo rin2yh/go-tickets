@@ -8,7 +8,7 @@ require (
 	github.com/stephenafamo/bob v0.51.0
 	github.com/syumai/workers-go v0.36.0
 	golang.org/x/tools v0.54.0
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
