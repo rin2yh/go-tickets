@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { NetworkError } from "../../../shared/lib/network";
 
 type TokenGetter = () => Promise<string | null>;
 
@@ -49,8 +50,7 @@ export function saveParticipantName(getToken: TokenGetter, name: string) {
           body: JSON.stringify({ name }),
         });
       },
-      catch: (error) =>
-        error instanceof Error ? error : new Error(networkFormError, { cause: error }),
+      catch: (error) => new NetworkError(error),
     }),
     Result.andThen((response) => {
       if (!response.ok) {
@@ -60,8 +60,7 @@ export function saveParticipantName(getToken: TokenGetter, name: string) {
               const payload: { error?: string } = await response.json();
               return payload.error;
             },
-            catch: (error) =>
-              error instanceof Error ? error : new Error(defaultFormError, { cause: error }),
+            catch: (error) => new Error(defaultFormError, { cause: error }),
           }),
           Result.orElse(() => Result.succeed(undefined)),
           Result.andThen((code) => Result.fail(errorFromCode(code))),
@@ -73,8 +72,7 @@ export function saveParticipantName(getToken: TokenGetter, name: string) {
           const payload: { name: string } = await response.json();
           return payload.name;
         },
-        catch: (error) =>
-          error instanceof Error ? error : new Error(networkFormError, { cause: error }),
+        catch: (error) => new Error(networkFormError, { cause: error }),
       });
     }),
   );

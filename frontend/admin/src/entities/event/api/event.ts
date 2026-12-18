@@ -3,6 +3,7 @@ import { Result } from "@praha/byethrow";
 import type { Event, EventField, EventInput, EventSummary } from "../model/event";
 import { EventInputError } from "../model/event";
 import { TicketInputError, type TicketField } from "../model/ticket";
+import { NetworkError } from "../../../shared/lib/network";
 
 export function fetchEvents(getToken: () => Promise<string | null>) {
   return Result.pipe(
@@ -13,8 +14,7 @@ export function fetchEvents(getToken: () => Promise<string | null>) {
           headers: { Authorization: `Bearer ${token ?? ""}` },
         });
       },
-      catch: (error) =>
-        error instanceof Error ? error : new Error("イベントを読み込めません", { cause: error }),
+      catch: (error) => new NetworkError(error),
     }),
     Result.andThen((response) => {
       if (!response.ok) return Result.fail(new Error("イベントを読み込めません"));
@@ -24,8 +24,7 @@ export function fetchEvents(getToken: () => Promise<string | null>) {
           const events: EventSummary[] = await response.json();
           return events;
         },
-        catch: (error) =>
-          error instanceof Error ? error : new Error("イベントを読み込めません", { cause: error }),
+        catch: (error) => new Error("イベントを読み込めません", { cause: error }),
       });
     }),
   );
@@ -53,8 +52,7 @@ export function createEvent(getToken: () => Promise<string | null>, input: Event
           body: JSON.stringify(input),
         });
       },
-      catch: (error) =>
-        error instanceof Error ? error : new Error("イベントを作成できません", { cause: error }),
+      catch: (error) => new NetworkError(error),
     }),
     Result.andThen((response) => {
       const body = Result.try({
@@ -62,8 +60,7 @@ export function createEvent(getToken: () => Promise<string | null>, input: Event
           const payload: { error?: string; id?: number } = await response.json();
           return payload;
         },
-        catch: (error) =>
-          error instanceof Error ? error : new Error("イベントを作成できません", { cause: error }),
+        catch: (error) => new Error("イベントを作成できません", { cause: error }),
       });
 
       if (!response.ok) {
@@ -197,8 +194,7 @@ export function fetchEvent(eventId: string, getToken: () => Promise<string | nul
           headers: { Authorization: `Bearer ${token ?? ""}` },
         });
       },
-      catch: (error) =>
-        error instanceof Error ? error : new Error("イベントを読み込めません", { cause: error }),
+      catch: (error) => new NetworkError(error),
     }),
     Result.andThen((response) => {
       if (!response.ok) return Result.fail(new EventRequestError(response.status));
@@ -208,8 +204,7 @@ export function fetchEvent(eventId: string, getToken: () => Promise<string | nul
           const event: Event = await response.json();
           return event;
         },
-        catch: (error) =>
-          error instanceof Error ? error : new Error("イベントを読み込めません", { cause: error }),
+        catch: (error) => new Error("イベントを読み込めません", { cause: error }),
       });
     }),
   );
@@ -242,8 +237,7 @@ export function saveEventChange(
           body: JSON.stringify(body),
         });
       },
-      catch: (error) =>
-        error instanceof Error ? error : new Error("保存できませんでした", { cause: error }),
+      catch: (error) => new NetworkError(error),
     }),
     Result.andThen((response) => {
       const payload = Result.try({
@@ -251,8 +245,7 @@ export function saveEventChange(
           const result: { error?: string } = await response.json();
           return result;
         },
-        catch: (error) =>
-          error instanceof Error ? error : new Error("保存できませんでした", { cause: error }),
+        catch: (error) => new Error("保存できませんでした", { cause: error }),
       });
 
       if (!response.ok) {
@@ -302,8 +295,7 @@ function deleteResource(getToken: () => Promise<string | null>, path: string) {
           headers: { Authorization: `Bearer ${token ?? ""}` },
         });
       },
-      catch: (error) =>
-        error instanceof Error ? error : new Error("削除できませんでした", { cause: error }),
+      catch: (error) => new NetworkError(error),
     }),
     Result.andThen((response) => {
       if (response.ok) return Result.succeed(undefined);
@@ -314,8 +306,7 @@ function deleteResource(getToken: () => Promise<string | null>, path: string) {
             const payload: { error?: string } = await response.json();
             return payload;
           },
-          catch: (error) =>
-            error instanceof Error ? error : new Error("削除できませんでした", { cause: error }),
+          catch: (error) => new Error("削除できませんでした", { cause: error }),
         }),
         Result.orElse(() => Result.succeed({ error: undefined })),
         Result.andThen((payload) => Result.fail(new Error(deleteErrorMessage(payload.error)))),

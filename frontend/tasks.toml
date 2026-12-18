@@ -16,6 +16,12 @@ hide = true
 dir = "frontend"
 run = "pnpm run build:admin"
 
+[test-frontend]
+description = "Run Public, Admin, and UI vitest suites"
+hide = true
+dir = "frontend"
+run = "pnpm test"
+
 [lint-frontend]
 description = "Lint frontend code"
 hide = true

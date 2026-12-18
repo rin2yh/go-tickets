@@ -15,6 +15,7 @@ import {
 } from "../../../entities/check-in";
 import { formatCheckedInAt } from "./checked-in-at";
 import { QrScanner } from "./qr-scanner";
+import { NetworkError } from "../../../shared/lib/network";
 
 export function QrCheckIn({
   eventId,
@@ -166,7 +167,7 @@ function ConfirmPanel({
 }
 
 function FailureAlert({ error, onSwitchToSearch }: { error: Error; onSwitchToSearch: () => void }) {
-  if (!(error instanceof TypeError)) return <Alert variant="destructive">{error.message}</Alert>;
+  if (!(error instanceof NetworkError)) return <Alert variant="destructive">{error.message}</Alert>;
   return (
     <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-3">
       <span>通信できません。名前検索に切り替えて受付してください。</span>

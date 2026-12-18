@@ -38,7 +38,8 @@ describe("registration API", () => {
       throw tokenError;
     });
 
-    expect(result).toEqual(Result.fail(tokenError));
+    expect(Result.isFailure(result) && result.error.message).toBe("申込状態を取得できません");
+    expect(Result.isFailure(result) && result.error.cause).toBe(tokenError);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -133,6 +134,7 @@ describe("registration API", () => {
 
     const result = await submitRegistration(async () => "token", "register", 7);
 
-    expect(result).toEqual(Result.fail(new SyntaxError("invalid JSON")));
+    expect(Result.isFailure(result) && result.error.message).toBe("通信に失敗しました");
+    expect(Result.isFailure(result) && result.error.cause).toEqual(new SyntaxError("invalid JSON"));
   });
 });

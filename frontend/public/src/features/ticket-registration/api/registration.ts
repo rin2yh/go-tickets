@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { NetworkError } from "../../../shared/lib/network";
 
 type TokenGetter = () => Promise<string | null>;
 
@@ -15,8 +16,7 @@ export function loadRegistrations(getToken: TokenGetter) {
   return Result.pipe(
     Result.try({
       try: () => getToken(),
-      catch: (error) =>
-        error instanceof Error ? error : new Error("申込状態を取得できません", { cause: error }),
+      catch: (error) => new Error("申込状態を取得できません", { cause: error }),
     }),
     Result.andThen((token) => {
       if (!token) {
@@ -35,8 +35,7 @@ function fetchRegistrations(token: string, failureMessage: string) {
         fetch("/api/registrations", {
           headers: { Authorization: `Bearer ${token}` },
         }),
-      catch: (error) =>
-        error instanceof Error ? error : new Error(failureMessage, { cause: error }),
+      catch: (error) => new NetworkError(error),
     }),
     Result.andThen((response) => {
       if (!response.ok) {
@@ -48,8 +47,7 @@ function fetchRegistrations(token: string, failureMessage: string) {
           const registrations: MyRegistration[] = await response.json();
           return registrations;
         },
-        catch: (error) =>
-          error instanceof Error ? error : new Error(failureMessage, { cause: error }),
+        catch: (error) => new Error(failureMessage, { cause: error }),
       });
     }),
   );
@@ -63,8 +61,7 @@ export function submitRegistration(
   return Result.pipe(
     Result.try({
       try: () => getToken(),
-      catch: (error) =>
-        error instanceof Error ? error : new Error("通信に失敗しました", { cause: error }),
+      catch: (error) => new Error("通信に失敗しました", { cause: error }),
     }),
     Result.andThen((token) =>
       Result.pipe(
@@ -78,8 +75,7 @@ export function submitRegistration(
               },
               body: JSON.stringify({ ticket_type_id: ticketTypeId }),
             }),
-          catch: (error) =>
-            error instanceof Error ? error : new Error("通信に失敗しました", { cause: error }),
+          catch: (error) => new NetworkError(error),
         }),
         Result.andThen((response) => {
           const payload = Result.try({
@@ -87,8 +83,7 @@ export function submitRegistration(
               const result: { error?: string; status?: string } = await response.json();
               return result;
             },
-            catch: (error) =>
-              error instanceof Error ? error : new Error("通信に失敗しました", { cause: error }),
+            catch: (error) => new Error("通信に失敗しました", { cause: error }),
           });
 
           if (!response.ok) {

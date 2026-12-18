@@ -45,7 +45,8 @@ describe("participantNameQueryOptions", () => {
     });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(result.current.error?.message).toBe("token unavailable");
+    expect(result.current.error?.message).toBe("参加者情報を取得できません");
+    expect(result.current.error?.cause).toEqual(new Error("token unavailable"));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

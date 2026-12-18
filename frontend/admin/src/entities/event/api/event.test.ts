@@ -11,6 +11,7 @@ import {
 } from "./event";
 import { EventInputError } from "../model/event";
 import { TicketInputError } from "../model/ticket";
+import { NetworkError } from "../../../shared/lib/network";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -100,7 +101,8 @@ describe("event API results", () => {
 
     const result = await fetchEvents(async () => "token");
 
-    expectFailureMessage(result, "network unavailable");
+    expectFailureMessage(result, "通信に失敗しました。接続を確かめて、もう一度お試しください");
+    if (Result.isFailure(result)) expect(result.error).toBeInstanceOf(NetworkError);
   });
 
   it("returns an HTTP failure when loading the event list", async () => {
@@ -153,8 +155,8 @@ describe("event API results", () => {
 
     const result = await saveEventChange(async () => "token", "/api/events/42", "PUT", {});
 
-    expect(Result.isFailure(result)).toBe(true);
-    if (Result.isFailure(result)) expect(result.error).toBeInstanceOf(SyntaxError);
+    expectFailureMessage(result, "保存できませんでした");
+    if (Result.isFailure(result)) expect(result.error.cause).toBeInstanceOf(SyntaxError);
   });
 });
 
@@ -248,7 +250,7 @@ describe("event API field errors", () => {
     ],
     ["ticket_types_required", {}, undefined, "公開するには券種を1つ以上追加してください"],
     ["invalid_ticket_name", {}, undefined, "種別名を1〜200文字で入力してください"],
-    ["invalid_ticket_type", {}, undefined, "保存できませんでした"],
+    ["invalid_ticket_type_id", {}, undefined, "保存できませんでした"],
     ["invalid_request", {}, undefined, "保存できませんでした"],
   ])("routes update error %s with %j to %j", async (code, body, fields, message) => {
     vi.stubGlobal(
@@ -269,7 +271,7 @@ describe("event API field errors", () => {
     expectFieldError(
       await createEvent(async () => null, draft),
       undefined,
-      "イベントを作成できません",
+      "通信に失敗しました。接続を確かめて、もう一度お試しください",
     );
   });
 });
@@ -342,6 +344,9 @@ describe("delete API results", () => {
   it("returns delete network failures as Result failures", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue("offline"));
 
-    expectFailureMessage(await deleteEvent(async () => null, 42), "削除できませんでした");
+    expectFailureMessage(
+      await deleteEvent(async () => null, 42),
+      "通信に失敗しました。接続を確かめて、もう一度お試しください",
+    );
   });
 });

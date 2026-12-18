@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { Result } from "@praha/byethrow";
 import { buildCheckInsQueryOptions, resolveCheckInToken, updateCheckIn } from "./check-in";
+import { NetworkError } from "../../../shared/lib/network";
 
 const token = async () => "token";
 
@@ -43,7 +44,9 @@ describe("check-in query", () => {
   it("surfaces network failures", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("network unavailable")));
 
-    await expect(execute()).rejects.toThrow("network unavailable");
+    await expect(execute()).rejects.toThrow(
+      "通信に失敗しました。接続を確かめて、もう一度お試しください",
+    );
   });
 });
 
@@ -84,7 +87,9 @@ describe("check-in update", () => {
 
     const result = await updateCheckIn(token, "42", 7, "undo");
 
-    expect(Result.isFailure(result) && result.error.message).toBe("network unavailable");
+    expect(Result.isFailure(result) && result.error.message).toBe(
+      "通信に失敗しました。接続を確かめて、もう一度お試しください",
+    );
   });
 });
 
@@ -162,12 +167,13 @@ describe("check-in token resolve", () => {
     expect(Result.isFailure(result) && result.error.message).toBe("QRコードを照会できませんでした");
   });
 
-  it("keeps network failures as they are", async () => {
+  it("wraps network failures so the screen can offer name search, keeping the cause", async () => {
     const failure = new TypeError("Failed to fetch");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(failure));
 
     const result = await resolveCheckInToken(token, "42", "abc");
 
-    expect(Result.isFailure(result) && result.error).toBe(failure);
+    expect(Result.isFailure(result) && result.error).toBeInstanceOf(NetworkError);
+    expect(Result.isFailure(result) && result.error.cause).toBe(failure);
   });
 });
