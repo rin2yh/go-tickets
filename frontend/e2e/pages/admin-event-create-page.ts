@@ -29,6 +29,10 @@ export class AdminEventCreatePage {
     return this.page.getByLabel("公開状態");
   }
 
+  get publishedOption(): Locator {
+    return this.publicationStatus.getByRole("option", { name: "公開" });
+  }
+
   get submitButton(): Locator {
     return this.page.getByRole("button", { name: "イベントを作成" });
   }

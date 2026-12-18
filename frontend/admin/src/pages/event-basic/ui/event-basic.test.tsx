@@ -65,10 +65,19 @@ describe("イベント基本情報の保存", () => {
   });
 });
 
+const readyTicket = {
+  id: 1,
+  name: "一般",
+  capacity: 10,
+  reserved: 0,
+  registration_starts_at: "2027-04-01T00:00:00Z",
+  registration_ends_at: "2027-04-30T00:00:00Z",
+};
+
 describe("イベント基本情報のエラー表示", () => {
   it("公開に切り替えて空の説明と日時を、送信せずに各項目の下へ出す", async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ ...event, description: "" }),
+      Response.json({ ...event, description: "", ticket_types: [readyTicket] }),
     );
     vi.stubGlobal("fetch", fetchMock);
     await renderEventPage();
@@ -113,6 +122,7 @@ describe("イベント基本情報のエラー表示", () => {
       400,
       "公開前に各チケットの受付開始・終了日時を設定してください",
     ],
+    ["ticket_types_required", 400, "公開するには券種を1つ以上追加してください"],
     ["database_error", 500, "保存できませんでした"],
   ])("サーバーの %s はフォームの上の全体の欄へ出す", async (code, status, message) => {
     vi.stubGlobal(
@@ -178,6 +188,35 @@ describe("イベントの公開に足りないもの", () => {
     expect(
       [...(description?.querySelectorAll("li") ?? [])].map((item) => item.textContent),
     ).toEqual(["「学生」の受付開始・終了日時", "「招待」の受付開始・終了日時"]);
+  });
+
+  it("券種がないまま公開を選ぶと、券種の追加を挙げて保存を押せなくする", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ ...publishable, ticket_types: [] })),
+    );
+    await renderEventPage();
+    fireEvent.change(await screen.findByLabelText("公開状態"), { target: { value: "published" } });
+    const save = screen.getByRole("button", { name: "イベントを保存" });
+
+    expect(save.hasAttribute("disabled")).toBe(true);
+    const description = document.getElementById(save.getAttribute("aria-describedby") ?? "");
+    expect(
+      [...(description?.querySelectorAll("li") ?? [])].map((item) => item.textContent),
+    ).toEqual(["券種がありません（チケットタブで券種を追加してください）"]);
+  });
+
+  it("下書きなら券種がなくても保存できる", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (input === "/api/events/42") return Response.json({});
+      return Response.json({ ...publishable, ticket_types: [] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await renderEventPage();
+    const save = await screen.findByRole("button", { name: "イベントを保存" });
+
+    expect(save.hasAttribute("disabled")).toBe(false);
+    expect(save.getAttribute("aria-describedby")).toBeNull();
   });
 
   it("下書きなら受付期間がない券種があっても保存できる", async () => {
