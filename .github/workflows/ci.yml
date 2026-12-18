@@ -85,6 +85,11 @@ jobs:
       - name: Check table-driven Go tests
         run: go run ./tool/lint ./...
         working-directory: backend
+      - name: Check generated Go files are up to date
+        run: |
+          go generate ./...
+          git diff --exit-code
+        working-directory: backend
       - name: Run tests with coverage
         run: go test ./... -coverpkg=./... -coverprofile=coverage.out
         working-directory: backend

@@ -117,24 +117,9 @@ func TestCheckInHandlerIsIdempotent(t *testing.T) {
 	}
 }
 
-type fakeQuery struct {
-	err     error
-	eventID int64
-	q       string
-	page    int
+func emptyAttendees(context.Context, int64, string, int) (checkin.Page, error) {
+	return checkin.Page{Items: []checkin.Attendee{}}, nil
 }
-
-func (f *fakeQuery) Attendees(_ context.Context, eventID int64, q string, page int) (checkin.Page, error) {
-	f.eventID, f.q, f.page = eventID, q, page
-	return checkin.Page{Items: []checkin.Attendee{}}, f.err
-}
-
-type fakeCommand struct{ err error }
-
-func (f fakeCommand) CheckIn(context.Context, int64, int64, string, string) (checkin.CheckIn, error) {
-	return checkin.CheckIn{}, f.err
-}
-func (f fakeCommand) Undo(context.Context, int64, int64) error { return f.err }
 
 func TestAttendeesHandlerForwardsQuery(t *testing.T) {
 	type input struct{ path string }
@@ -148,10 +133,14 @@ func TestAttendeesHandlerForwardsQuery(t *testing.T) {
 		testx.NewCase("trims query and forwards page", input{"/api/admin/events/7/check-ins?q=%20Ada%20&page=3"}, want{http.StatusOK, "Ada", 3}),
 	).Run(func(t *testing.T, in input, want want) {
 		db := seededDB(t)
-		query := &fakeQuery{}
-		w := serve(testMux(db, query, fakeCommand{}), http.MethodGet, in.path, "admin")
-		if w.Code != want.status || query.eventID != 7 || query.q != want.q || query.page != want.page {
-			t.Fatalf("status = %d, args = %d %q %d", w.Code, query.eventID, query.q, query.page)
+		query := &QueryMock{AttendeesFunc: emptyAttendees}
+		w := serve(testMux(db, query, &CommandMock{}), http.MethodGet, in.path, "admin")
+		calls := query.AttendeesCalls()
+		if w.Code != want.status || len(calls) != 1 {
+			t.Fatalf("status = %d, calls = %d", w.Code, len(calls))
+		}
+		if got := calls[0]; got.EventID != 7 || got.Q != want.q || got.Page != want.page {
+			t.Fatalf("args = %d %q %d", got.EventID, got.Q, got.Page)
 		}
 	})
 }
@@ -166,7 +155,16 @@ func TestCheckInHandlerDatabaseErrors(t *testing.T) {
 	).Run(func(t *testing.T, in input, want want) {
 		db := seededDB(t)
 		failure := errors.New("db")
-		w := serve(testMux(db, &fakeQuery{err: failure}, fakeCommand{err: failure}), in.method, in.path, "admin")
+		query := &QueryMock{AttendeesFunc: func(context.Context, int64, string, int) (checkin.Page, error) {
+			return checkin.Page{}, failure
+		}}
+		command := &CommandMock{
+			CheckInFunc: func(context.Context, int64, int64, string, string) (checkin.CheckIn, error) {
+				return checkin.CheckIn{}, failure
+			},
+			UndoFunc: func(context.Context, int64, int64) error { return failure },
+		}
+		w := serve(testMux(db, query, command), in.method, in.path, "admin")
 		if w.Code != want.status {
 			t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 		}

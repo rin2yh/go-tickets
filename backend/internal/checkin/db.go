@@ -41,13 +41,17 @@ type CheckIn struct {
 	CheckedInAt    string `json:"checked_in_at"`
 }
 
+// mimic v0.1.1 は -o で interface と同じディレクトリに出すと、-pkg checkin_test でも出力先を checkin と
+// 見なして checkin.Page などの修飾を落とすため、標準出力をリダイレクトする。mimic の版を上げるときに見直す。
+//go:generate sh -c "go tool mimic gen -pkg checkin_test . Query Command > mock_gen_test.go"
+
 type Query interface {
-	Attendees(context.Context, int64, string, int) (Page, error)
+	Attendees(ctx context.Context, eventID int64, q string, page int) (Page, error)
 }
 
 type Command interface {
-	CheckIn(context.Context, int64, int64, string, string) (CheckIn, error)
-	Undo(context.Context, int64, int64) error
+	CheckIn(ctx context.Context, eventID, registrationID int64, adminUserID, method string) (CheckIn, error)
+	Undo(ctx context.Context, eventID, registrationID int64) error
 }
 
 type SQLQuery struct{ DB *sql.DB }
