@@ -101,7 +101,9 @@ function resolveCalls(fetchMock: ReturnType<typeof stubApi>) {
 }
 
 describe("QRで受付", () => {
-  it("BarcodeDetector で読み取り、確認してから受付を確定する", async () => {
+  // 描画・カメラの読み取り間隔（実時間 250ms）・照会・確定まで通す流れで、ファイルの最初のテストでもある。
+  // 単独なら 1 秒もかからないが、全件を並列に流すと高負荷で 5 秒を超えることがあるため、この1件だけ延ばす。
+  it("BarcodeDetector で読み取り、確認してから受付を確定する", { timeout: 15_000 }, async () => {
     const { track, stream } = fakeStream();
     stubCamera(async () => stream);
     const detect = stubBarcodeDetector("GTCI1:xxx");
