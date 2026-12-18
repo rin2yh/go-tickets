@@ -53,7 +53,7 @@ export function Events() {
         <CardHeader>
           <CardTitle>イベント情報</CardTitle>
           <CardDescription>
-            公開状態はフォームで選択できます。公開する場合は、説明と開催日時の入力が必要です。
+            イベントは下書きで作成します。公開には説明・開催日時と券種が必要です。
           </CardDescription>
         </CardHeader>
         <CardContent className="px-4 pb-6 sm:px-6">
@@ -134,7 +134,7 @@ export function Events() {
               <NativeSelect
                 id="event-publication-status"
                 aria-invalid={Boolean(fieldErrors.publicationStatus)}
-                aria-describedby="event-publication-status-error"
+                aria-describedby="event-publication-status-note event-publication-status-error"
                 value={form.publicationStatus}
                 onChange={(e) =>
                   update(
@@ -144,8 +144,14 @@ export function Events() {
                 }
               >
                 <NativeSelectOption value="draft">下書き</NativeSelectOption>
-                <NativeSelectOption value="published">公開</NativeSelectOption>
+                <NativeSelectOption value="published" disabled>
+                  公開
+                </NativeSelectOption>
               </NativeSelect>
+              {/* 作成したばかりのイベントには券種がなく、券種が 0 件のイベントは公開できない。 */}
+              <p id="event-publication-status-note" className="text-sm text-muted-foreground">
+                公開は、作成後にチケットタブで券種を追加してから基本情報で行えます。
+              </p>
               <FieldError id="event-publication-status-error">
                 {fieldErrors.publicationStatus}
               </FieldError>

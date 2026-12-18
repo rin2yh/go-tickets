@@ -86,6 +86,11 @@ func (h *Handler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, validatePublished(input))
 		return
 	}
+	// 作成したばかりのイベントには券種がないため、公開では作れない。
+	if input.PublicationStatus == "published" {
+		httpx.WriteError(w, http.StatusBadRequest, "ticket_types_required")
+		return
+	}
 	id, err := h.commands.CreateEvent(r.Context(), input)
 	if err != nil {
 		writeEventError(w, err)
@@ -207,6 +212,10 @@ func writeEventError(w http.ResponseWriter, err error) {
 	}
 	if strings.Contains(err.Error(), "event_incomplete") {
 		httpx.WriteError(w, http.StatusBadRequest, "event_incomplete")
+		return
+	}
+	if strings.Contains(err.Error(), "ticket_types_required") {
+		httpx.WriteError(w, http.StatusBadRequest, "ticket_types_required")
 		return
 	}
 	if strings.Contains(err.Error(), "invalid_registration_period") {

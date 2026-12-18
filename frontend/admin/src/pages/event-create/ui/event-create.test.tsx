@@ -38,22 +38,24 @@ function fillPublishableEvent() {
   fill("イベント説明（Markdown）", "説明");
   fill("開催開始日時（JST）", "2027-05-01T10:00");
   fill("開催終了日時（JST）", "2027-05-01T18:00");
-  fill("公開状態", "published");
 }
 
 describe("イベント作成の送信前の検証", () => {
-  it("公開時の空の必須項目を、送信せずに各項目の下へ出す", async () => {
+  it("公開は選べず、理由を常に示して下書きで作る", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     await openCreatePage();
-    fill("公開状態", "published");
+    const status = screen.getByLabelText("公開状態");
+
+    expect(screen.getByRole("option", { name: "公開" }).hasAttribute("disabled")).toBe(true);
+    expect(status.getAttribute("aria-describedby")).toContain("event-publication-status-note");
+    expect(document.getElementById("event-publication-status-note")?.textContent).toBe(
+      "公開は、作成後にチケットタブで券種を追加してから基本情報で行えます。",
+    );
     submit();
 
     expectFieldError("イベント名", "イベント名を入力してください");
-    expectFieldError("イベント説明（Markdown）", "公開するイベントには説明が必要です");
-    expectFieldError("開催開始日時（JST）", "公開するイベントには開催開始日時が必要です");
-    expectFieldError("開催終了日時（JST）", "公開するイベントには開催終了日時が必要です");
-    expect(formAlert()).toBeNull();
+    expectNoFieldError("イベント説明（Markdown）");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -87,12 +89,13 @@ describe("イベント作成の送信前の検証", () => {
   it("その項目を編集すると、その項目のエラーだけを消す", async () => {
     vi.stubGlobal("fetch", vi.fn());
     await openCreatePage();
-    fill("公開状態", "published");
+    fill("開催開始日時（JST）", "2027-05-01T18:00");
+    fill("開催終了日時（JST）", "2027-05-01T10:00");
     submit();
     fill("イベント名", "Go Conference");
 
     expectNoFieldError("イベント名");
-    expectFieldError("イベント説明（Markdown）", "公開するイベントには説明が必要です");
+    expectFieldError("開催終了日時（JST）", "開催終了日時は開始日時より後にしてください");
   });
 });
 

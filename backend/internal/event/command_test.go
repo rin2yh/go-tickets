@@ -33,6 +33,9 @@ func TestUpdateEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO ticket_types(event_id, name, capacity, registration_starts_at, registration_ends_at) VALUES (?, 'General', 1, '2000-01-01T00:00:00Z', '2099-01-01T00:00:00Z')`, id); err != nil {
+		t.Fatal(err)
+	}
 	start := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
 	end := time.Now().UTC().Add(2 * time.Hour).Format(time.RFC3339)
 	input := event.EventInput{Name: "Published", Description: "Details", StartsAt: &start, EndsAt: &end, PublicationStatus: "published"}

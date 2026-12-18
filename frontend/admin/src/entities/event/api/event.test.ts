@@ -243,6 +243,7 @@ describe("event API field errors", () => {
       undefined,
       "公開前に各チケットの受付開始・終了日時を設定してください",
     ],
+    ["ticket_types_required", {}, undefined, "公開するには券種を1つ以上追加してください"],
     ["invalid_ticket_name", {}, undefined, "種別名を1〜200文字で入力してください"],
     ["invalid_ticket_type", {}, undefined, "保存できませんでした"],
     ["invalid_request", {}, undefined, "保存できませんでした"],

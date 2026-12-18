@@ -262,6 +262,7 @@ export function saveErrorMessage(code: string | undefined, body: EventBody = {})
   const messages: Record<string, string> = {
     forbidden: "管理者権限がありません",
     ticket_registration_period_required: "公開前に各チケットの受付開始・終了日時を設定してください",
+    ticket_types_required: "公開するには券種を1つ以上追加してください",
   };
   return (
     fieldErrorDetail(code, body) ?? {
