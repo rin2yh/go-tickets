@@ -139,6 +139,47 @@ func TestCreateEventValidationAndErrors(t *testing.T) {
 	})
 }
 
+func TestEventInputErrorCodes(t *testing.T) {
+	type input struct{ body string }
+	type want struct{ code string }
+	cases := []testx.Case[input, want]{
+		testx.NewCase("name too long", input{`{"name":"` + strings.Repeat("n", 201) + `"}`}, want{"invalid_name"}),
+		testx.NewCase("unknown publication status", input{`{"publication_status":"private"}`}, want{"invalid_publication_status"}),
+		testx.NewCase("malformed start", input{`{"starts_at":"tomorrow"}`}, want{"invalid_starts_at"}),
+		testx.NewCase("non UTC start", input{`{"starts_at":"2027-01-01T00:00:00+09:00"}`}, want{"invalid_starts_at"}),
+		testx.NewCase("malformed end", input{`{"ends_at":"tomorrow"}`}, want{"invalid_ends_at"}),
+		testx.NewCase("non UTC end", input{`{"starts_at":"2027-01-01T00:00:00Z","ends_at":"2027-01-02T00:00:00+09:00"}`}, want{"invalid_ends_at"}),
+		testx.NewCase("start is checked before end", input{`{"starts_at":"tomorrow","ends_at":"tomorrow"}`}, want{"invalid_starts_at"}),
+		testx.NewCase("end not after start", input{`{"starts_at":"2027-01-02T00:00:00Z","ends_at":"2027-01-01T00:00:00Z"}`}, want{"invalid_event_period"}),
+	}
+	t.Run("create", func(t *testing.T) {
+		testx.NewTable[input, want](t, cases...).Run(func(t *testing.T, in input, want want) {
+			w := httptest.NewRecorder()
+			event.NewHandler(httpQuery{}, httpCommand{}).CreateEvent(w, httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(in.body)))
+			assertErrorCode(t, w, want.code)
+		})
+	})
+	t.Run("update", func(t *testing.T) {
+		testx.NewTable[input, want](t, cases...).Run(func(t *testing.T, in input, want want) {
+			r := httptest.NewRequest(http.MethodPut, "/events/1", strings.NewReader(in.body))
+			r.SetPathValue("id", "1")
+			w := httptest.NewRecorder()
+			event.NewHandler(httpQuery{}, httpCommand{}).UpdateEvent(w, r)
+			assertErrorCode(t, w, want.code)
+		})
+	})
+}
+
+func assertErrorCode(t *testing.T, w *httptest.ResponseRecorder, code string) {
+	t.Helper()
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), `"error":"`+code+`"`) {
+		t.Fatalf("body = %s, want code %q", w.Body.String(), code)
+	}
+}
+
 func TestUpdateEventInputErrors(t *testing.T) {
 	type input struct {
 		id, body   string
