@@ -112,7 +112,7 @@ func (h *Handler) CancelRegistration(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) TicketTypeStatus(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id", "invalid_ticket_type")
+	id, ok := pathID(w, r, "id", "invalid_ticket_type_id")
 	if !ok {
 		return
 	}

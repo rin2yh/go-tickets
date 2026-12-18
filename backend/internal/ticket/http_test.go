@@ -139,11 +139,15 @@ func TestAdminHandler(t *testing.T) {
 		path  string
 		store fakeStore
 	}
-	type want struct{ status int }
+	type want struct {
+		status int
+		code   string
+	}
 	testx.NewTable[input, want](t,
 		testx.NewCase("admin events are restricted", input{path: "/api/admin/events", store: fakeStore{admin: true}}, want{status: http.StatusOK}),
 		testx.NewCase("admin events reject regular users", input{path: "/api/admin/events"}, want{status: http.StatusForbidden}),
-		testx.NewCase("invalid ticket type id", input{path: "/api/ticket-types/nope/status", store: fakeStore{admin: true}}, want{status: http.StatusBadRequest}),
+		testx.NewCase("invalid ticket type id", input{path: "/api/ticket-types/nope/status", store: fakeStore{admin: true}}, want{status: http.StatusBadRequest, code: "invalid_ticket_type_id"}),
+		testx.NewCase("non-positive ticket type id", input{path: "/api/ticket-types/0/status", store: fakeStore{admin: true}}, want{status: http.StatusBadRequest, code: "invalid_ticket_type_id"}),
 		testx.NewCase("database error", input{path: "/api/ticket-types/1/status", store: fakeStore{admin: true, statusErr: errors.New("db")}}, want{status: http.StatusInternalServerError}),
 		testx.NewCase("general user", input{path: "/api/ticket-types/1/status"}, want{status: http.StatusForbidden}),
 		testx.NewCase("administrator lookup error", input{path: "/api/ticket-types/1/status", store: fakeStore{adminErr: errors.New("db")}}, want{status: http.StatusInternalServerError}),
@@ -155,6 +159,9 @@ func TestAdminHandler(t *testing.T) {
 		testAdminMux(store).ServeHTTP(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d", w.Code, want.status)
+		}
+		if want.code != "" && !strings.Contains(w.Body.String(), `"error":"`+want.code+`"`) {
+			t.Fatalf("body = %s, want code %q", w.Body.String(), want.code)
 		}
 		if store.adminUser != "user_ValidUser" {
 			t.Fatalf("admin lookup user = %q", store.adminUser)

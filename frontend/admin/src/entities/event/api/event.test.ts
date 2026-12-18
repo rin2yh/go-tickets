@@ -245,7 +245,7 @@ describe("event API field errors", () => {
     ],
     ["ticket_types_required", {}, undefined, "公開するには券種を1つ以上追加してください"],
     ["invalid_ticket_name", {}, undefined, "種別名を1〜200文字で入力してください"],
-    ["invalid_ticket_type", {}, undefined, "保存できませんでした"],
+    ["invalid_ticket_type_id", {}, undefined, "保存できませんでした"],
     ["invalid_request", {}, undefined, "保存できませんでした"],
   ])("routes update error %s with %j to %j", async (code, body, fields, message) => {
     vi.stubGlobal(
