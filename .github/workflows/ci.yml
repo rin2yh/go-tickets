@@ -251,3 +251,13 @@ jobs:
       - name: Run E2E tests
         working-directory: frontend
         run: pnpm --filter @go-tickets/e2e test
+      # trace と HTML レポートには Authorization ヘッダーや Clerk の cookie が入るため、公開リポジトリの artifact には上げない。
+      # トークン本体を含まない auth-diagnostics.json だけを残す。
+      - name: Upload E2E auth diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-auth-diagnostics
+          path: frontend/e2e/test-results/**/auth-diagnostics.json
+          retention-days: 7
+          if-no-files-found: ignore
