@@ -53,3 +53,53 @@ describe("イベント基本情報の保存", () => {
     expect(detailRequests).toBe(2);
   });
 });
+
+describe("イベントの削除", () => {
+  it("確認ダイアログに対象・券種数・申込数を表示し、削除後に一覧へ戻る", async () => {
+    const draft = {
+      ...event,
+      ticket_types: [
+        {
+          id: 1,
+          name: "一般",
+          capacity: 1,
+          reserved: 0,
+          registration_starts_at: null,
+          registration_ends_at: null,
+          registration_count: 0,
+        },
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (input === "/api/events/42" && init?.method === "DELETE")
+          return new Response(null, { status: 204 });
+        if (input === "/api/admin/events/42") return Response.json(draft);
+        if (input === "/api/admin/events") return Response.json([]);
+        throw new Error(`Unexpected request: ${input}`);
+      }),
+    );
+    const router = await renderEventPage();
+    fireEvent.click(await screen.findByRole("button", { name: "イベントを削除" }));
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "「Go Conference」を削除しますか？",
+    });
+    expect(dialog.textContent).toContain("チケット種別 1 件も一緒に削除されます");
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/events"));
+  });
+
+  it("公開中のイベントは削除できない理由を表示する", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ ...event, publication_status: "published" })),
+    );
+    await renderEventPage();
+    fireEvent.click(await screen.findByRole("button", { name: "イベントを削除" }));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain(
+      "公開中のイベントは削除できません",
+    );
+    expect(screen.getByRole("button", { name: "削除する" }).hasAttribute("disabled")).toBe(true);
+  });
+});

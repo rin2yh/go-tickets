@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Result } from "@praha/byethrow";
-import { createEvent, fetchEvents, fetchEvent, EventRequestError, saveEventChange } from "./event";
+import {
+  createEvent,
+  deleteEvent,
+  deleteTicketType,
+  fetchEvents,
+  fetchEvent,
+  EventRequestError,
+  saveEventChange,
+} from "./event";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -145,5 +153,54 @@ describe("event API results", () => {
 
     expect(Result.isFailure(result)).toBe(true);
     if (Result.isFailure(result)) expect(result.error).toBeInstanceOf(SyntaxError);
+  });
+});
+
+describe("delete API results", () => {
+  it.each([
+    ["event", () => deleteEvent(async () => "token", 42), "/api/events/42"],
+    ["ticket type", () => deleteTicketType(async () => "token", 7), "/api/ticket-types/7"],
+  ])("sends an authorized DELETE for the %s", async (_, run, path) => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await run();
+
+    expect(result).toEqual(Result.succeed(undefined));
+    expect(fetchMock).toHaveBeenCalledWith(path, {
+      method: "DELETE",
+      headers: { Authorization: "Bearer token" },
+    });
+  });
+
+  it.each([
+    ["has_registrations", "申込（取消済みを含む）があるため削除できません"],
+    ["event_published", "公開中のイベントは削除できません。下書きに戻してから削除してください"],
+    [
+      "last_ticket_of_published_event",
+      "公開中のイベントの最後のチケット種別は削除できません。下書きに戻してから削除してください",
+    ],
+    ["not_found", "すでに削除されています。画面を更新してください"],
+    ["forbidden", "管理者権限がありません"],
+    ["unknown", "削除できませんでした"],
+  ])("maps delete error %s to its user-facing message", async (code, message) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ error: code }, { status: 409 })),
+    );
+
+    expectFailureMessage(await deleteEvent(async () => null, 42), message);
+  });
+
+  it("maps delete HTTP errors when the response body is invalid JSON", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("oops", { status: 500 })));
+
+    expectFailureMessage(await deleteTicketType(async () => null, 7), "削除できませんでした");
+  });
+
+  it("returns delete network failures as Result failures", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue("offline"));
+
+    expectFailureMessage(await deleteEvent(async () => null, 42), "削除できませんでした");
   });
 });

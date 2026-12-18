@@ -1,0 +1,174 @@
+package checkin_test
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/rin2yh/go-tickets/internal/auth"
+	"github.com/rin2yh/go-tickets/internal/checkin"
+	"github.com/rin2yh/go-tickets/internal/ticket"
+	"github.com/rin2yh/go-tickets/x/test"
+)
+
+func testUserID(r *http.Request) string { return r.Header.Get("X-Test-Authenticated-User") }
+
+func testMux(db *sql.DB, queries checkin.Query, commands checkin.Command) *http.ServeMux {
+	h := checkin.NewHandler(queries, commands, testUserID)
+	adminOnly := auth.AdminOnly(testUserID, func(ctx context.Context, userID string) (bool, error) { return auth.IsAdmin(ctx, db, userID) })
+	mux := http.NewServeMux()
+	mux.Handle("GET /api/admin/events/{id}/check-ins", adminOnly(http.HandlerFunc(h.Attendees)))
+	mux.Handle("PUT /api/admin/events/{id}/registrations/{registrationId}/check-in", adminOnly(http.HandlerFunc(h.CheckIn)))
+	mux.Handle("DELETE /api/admin/events/{id}/registrations/{registrationId}/check-in", adminOnly(http.HandlerFunc(h.Undo)))
+	return mux
+}
+
+func serve(mux *http.ServeMux, method, path, user string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, nil)
+	if user != "" {
+		r.Header.Set("X-Test-Authenticated-User", user)
+	}
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	return w
+}
+
+func sqlMux(t *testing.T) (*sql.DB, *http.ServeMux) {
+	t.Helper()
+	db := seededDB(t)
+	if err := (ticket.SQLCommand{DB: db}).Cancel(context.Background(), 11, "other"); err != nil {
+		t.Fatal(err)
+	}
+	return db, testMux(db, checkin.SQLQuery{DB: db}, checkin.SQLCommand{DB: db})
+}
+
+func TestCheckInHandler(t *testing.T) {
+	type input struct{ method, path, user string }
+	type want struct {
+		status int
+		error  string
+	}
+	testx.NewTable[input, want](t,
+		testx.NewCase("checks in an active registration", input{http.MethodPut, "/api/admin/events/1/registrations/1/check-in", "admin"}, want{status: http.StatusOK}),
+		testx.NewCase("rejects a registration of another event", input{http.MethodPut, "/api/admin/events/1/registrations/2/check-in", "admin"}, want{http.StatusNotFound, "registration_not_found"}),
+		testx.NewCase("rejects a missing registration", input{http.MethodPut, "/api/admin/events/1/registrations/404/check-in", "admin"}, want{http.StatusNotFound, "registration_not_found"}),
+		testx.NewCase("rejects a cancelled registration", input{http.MethodPut, "/api/admin/events/1/registrations/3/check-in", "admin"}, want{http.StatusConflict, "registration_not_active"}),
+		testx.NewCase("rejects an invalid registration id", input{http.MethodPut, "/api/admin/events/1/registrations/0/check-in", "admin"}, want{http.StatusBadRequest, "invalid_registration_id"}),
+		testx.NewCase("rejects an invalid event id", input{http.MethodPut, "/api/admin/events/x/registrations/1/check-in", "admin"}, want{http.StatusBadRequest, "invalid_event_id"}),
+		testx.NewCase("rejects a regular user", input{http.MethodPut, "/api/admin/events/1/registrations/1/check-in", "user"}, want{http.StatusForbidden, "forbidden"}),
+		testx.NewCase("rejects an unauthenticated request", input{http.MethodPut, "/api/admin/events/1/registrations/1/check-in", ""}, want{http.StatusUnauthorized, "unauthorized"}),
+		testx.NewCase("undo rejects a registration of another event", input{http.MethodDelete, "/api/admin/events/1/registrations/2/check-in", "admin"}, want{http.StatusNotFound, "registration_not_found"}),
+		testx.NewCase("undo rejects a regular user", input{http.MethodDelete, "/api/admin/events/1/registrations/1/check-in", "user"}, want{http.StatusForbidden, "forbidden"}),
+		testx.NewCase("list rejects a regular user", input{http.MethodGet, "/api/admin/events/1/check-ins", "user"}, want{http.StatusForbidden, "forbidden"}),
+		testx.NewCase("list rejects an invalid page", input{http.MethodGet, "/api/admin/events/1/check-ins?page=0", "admin"}, want{http.StatusBadRequest, "invalid_page"}),
+	).Run(func(t *testing.T, in input, want want) {
+		_, mux := sqlMux(t)
+		w := serve(mux, in.method, in.path, in.user)
+		var body map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("response is not JSON: %s", w.Body.String())
+		}
+		if w.Code != want.status || (want.error != "" && body["error"] != want.error) {
+			t.Fatalf("response = %d %s; want %d %q", w.Code, w.Body.String(), want.status, want.error)
+		}
+	})
+}
+
+func TestCheckInHandlerIsIdempotent(t *testing.T) {
+	db, mux := sqlMux(t)
+	var first, second checkin.CheckIn
+	for _, result := range []*checkin.CheckIn{&first, &second} {
+		w := serve(mux, http.MethodPut, "/api/admin/events/1/registrations/1/check-in", "admin")
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), result); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if first.CheckedInAt == "" || second != first {
+		t.Fatalf("check-ins = %#v, %#v; want the original record twice", first, second)
+	}
+	var checkedInBy string
+	if err := db.QueryRow(`SELECT checked_in_by FROM check_ins WHERE registration_id = 1`).Scan(&checkedInBy); err != nil || checkedInBy != "admin" {
+		t.Fatalf("checked_in_by = %q, %v", checkedInBy, err)
+	}
+
+	list := serve(mux, http.MethodGet, "/api/admin/events/1/check-ins?q=Ada", "admin")
+	var page checkin.Page
+	if err := json.Unmarshal(list.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.Active != 1 || page.CheckedIn != 1 || len(page.Items) != 1 || page.Items[0].CheckedInAt == nil || *page.Items[0].CheckedInAt != first.CheckedInAt {
+		t.Fatalf("list = %s", list.Body.String())
+	}
+
+	for range 2 {
+		if w := serve(mux, http.MethodDelete, "/api/admin/events/1/registrations/1/check-in", "admin"); w.Code != http.StatusOK {
+			t.Fatalf("undo status = %d: %s", w.Code, w.Body.String())
+		}
+	}
+	if err := (ticket.SQLCommand{DB: db}).Cancel(context.Background(), 12, "user"); err != nil {
+		t.Fatalf("cancel after undo: %v", err)
+	}
+}
+
+type fakeQuery struct {
+	err     error
+	eventID int64
+	q       string
+	page    int
+}
+
+func (f *fakeQuery) Attendees(_ context.Context, eventID int64, q string, page int) (checkin.Page, error) {
+	f.eventID, f.q, f.page = eventID, q, page
+	return checkin.Page{Items: []checkin.Attendee{}}, f.err
+}
+
+type fakeCommand struct{ err error }
+
+func (f fakeCommand) CheckIn(context.Context, int64, int64, string) (checkin.CheckIn, error) {
+	return checkin.CheckIn{}, f.err
+}
+func (f fakeCommand) Undo(context.Context, int64, int64) error { return f.err }
+
+func TestAttendeesHandlerForwardsQuery(t *testing.T) {
+	type input struct{ path string }
+	type want struct {
+		status int
+		q      string
+		page   int
+	}
+	testx.NewTable[input, want](t,
+		testx.NewCase("defaults page", input{"/api/admin/events/7/check-ins"}, want{http.StatusOK, "", 1}),
+		testx.NewCase("trims query and forwards page", input{"/api/admin/events/7/check-ins?q=%20Ada%20&page=3"}, want{http.StatusOK, "Ada", 3}),
+	).Run(func(t *testing.T, in input, want want) {
+		db := seededDB(t)
+		query := &fakeQuery{}
+		w := serve(testMux(db, query, fakeCommand{}), http.MethodGet, in.path, "admin")
+		if w.Code != want.status || query.eventID != 7 || query.q != want.q || query.page != want.page {
+			t.Fatalf("status = %d, args = %d %q %d", w.Code, query.eventID, query.q, query.page)
+		}
+	})
+}
+
+func TestCheckInHandlerDatabaseErrors(t *testing.T) {
+	type input struct{ method, path string }
+	type want struct{ status int }
+	testx.NewTable[input, want](t,
+		testx.NewCase("list", input{http.MethodGet, "/api/admin/events/1/check-ins"}, want{http.StatusInternalServerError}),
+		testx.NewCase("check in", input{http.MethodPut, "/api/admin/events/1/registrations/1/check-in"}, want{http.StatusInternalServerError}),
+		testx.NewCase("undo", input{http.MethodDelete, "/api/admin/events/1/registrations/1/check-in"}, want{http.StatusInternalServerError}),
+	).Run(func(t *testing.T, in input, want want) {
+		db := seededDB(t)
+		failure := errors.New("db")
+		w := serve(testMux(db, &fakeQuery{err: failure}, fakeCommand{err: failure}), in.method, in.path, "admin")
+		if w.Code != want.status {
+			t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+		}
+	})
+}

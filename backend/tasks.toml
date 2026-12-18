@@ -44,3 +44,14 @@ description = "Run the Public Worker locally"
 hide = true
 dir = "backend"
 run = "wrangler dev --config ../wrangler.public.jsonc --local --port 8787 --persist-to ${E2E_D1_PERSIST:-../.wrangler/state}"
+
+[audit-backend]
+description = "Audit Go dependencies and the standard library with govulncheck"
+dir = "backend"
+run = '''
+set -eu
+go tool govulncheck ./...
+# `go tool` would build govulncheck itself for js/wasm, so run the native binary
+# and only switch the target platform for the Worker entrypoints.
+GOOS=js GOARCH=wasm "$(go tool -n govulncheck)" ./cmd/...
+'''

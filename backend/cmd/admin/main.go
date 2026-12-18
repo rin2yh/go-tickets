@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rin2yh/go-tickets/internal/auth"
+	"github.com/rin2yh/go-tickets/internal/checkin"
 	"github.com/rin2yh/go-tickets/internal/event"
 	"github.com/rin2yh/go-tickets/internal/ticket"
 	"github.com/syumai/workers-go"
@@ -38,6 +39,7 @@ func main() {
 	}
 	handler := ticket.NewHandler(ticket.SQLQuery{DB: db}, ticket.SQLCommand{DB: db}, auth.UserID, nil)
 	events := event.NewHandler(event.SQLQuery{DB: db}, event.SQLCommand{DB: db})
+	checkIns := checkin.NewHandler(checkin.SQLQuery{DB: db}, checkin.SQLCommand{DB: db}, auth.UserID)
 	adminOnly := auth.AdminOnly(auth.UserID, func(ctx context.Context, userID string) (bool, error) { return auth.IsAdmin(ctx, db, userID) })
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handler.Health)
@@ -50,5 +52,10 @@ func main() {
 	mux.Handle("PUT /api/events/{id}", adminOnly(http.HandlerFunc(events.UpdateEvent)))
 	mux.Handle("POST /api/events/{id}/ticket-types", adminOnly(http.HandlerFunc(handler.CreateTicketType)))
 	mux.Handle("PUT /api/ticket-types/{id}", adminOnly(http.HandlerFunc(handler.UpdateTicketType)))
+	mux.Handle("DELETE /api/events/{id}", adminOnly(http.HandlerFunc(events.DeleteEvent)))
+	mux.Handle("DELETE /api/ticket-types/{id}", adminOnly(http.HandlerFunc(handler.DeleteTicketType)))
+	mux.Handle("GET /api/admin/events/{id}/check-ins", adminOnly(http.HandlerFunc(checkIns.Attendees)))
+	mux.Handle("PUT /api/admin/events/{id}/registrations/{registrationId}/check-in", adminOnly(http.HandlerFunc(checkIns.CheckIn)))
+	mux.Handle("DELETE /api/admin/events/{id}/registrations/{registrationId}/check-in", adminOnly(http.HandlerFunc(checkIns.Undo)))
 	workers.Serve(authenticator.Wrap(mux))
 }

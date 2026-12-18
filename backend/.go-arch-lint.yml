@@ -19,6 +19,8 @@ components:
     in: internal/ticket
   profile:
     in: internal/profile
+  checkin:
+    in: internal/checkin
   http:
     in: x/http
   test:
@@ -50,6 +52,10 @@ deps:
     mayDependOn:
       - http
 
+  checkin:
+    mayDependOn:
+      - http
+
   event:
     mayDependOn:
       - ticket
@@ -68,6 +74,7 @@ deps:
       - auth
       - event
       - ticket
+      - checkin
       - http
 
   lint-cli:

@@ -6,5 +6,8 @@ export {
   buildEventsQueryOptions,
   saveEventChange,
   createEvent,
+  deleteEvent,
+  deleteTicketType,
+  deleteErrorMessage,
 } from "./api/event";
 export { buildRegistrationsQueryOptions } from "./api/registrations";

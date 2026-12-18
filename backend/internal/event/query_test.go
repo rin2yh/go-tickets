@@ -29,6 +29,17 @@ func TestEvents(t *testing.T) {
 			t.Fatalf("Events() = %#v, %v; want %#v", got, err, want)
 		}
 	})
+	t.Run("Event omits registration counts for the public", func(t *testing.T) {
+		got, err := query.Event(ctx, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ticketType := range got.TicketTypes {
+			if ticketType.RegistrationCount != nil {
+				t.Fatalf("public ticket type %d exposes registration count %d", ticketType.ID, *ticketType.RegistrationCount)
+			}
+		}
+	})
 	t.Run("Event returns a published event", func(t *testing.T) {
 		got, err := query.Event(ctx, 1)
 		if err != nil || !reflect.DeepEqual(got, want[0]) {
@@ -44,6 +55,25 @@ func TestEvents(t *testing.T) {
 		got, err := query.AdminEvents(ctx)
 		if err != nil || len(got) != len(want)+1 || got[len(got)-1].ID != draftID {
 			t.Fatalf("AdminEvents() = %#v, %v", got, err)
+		}
+	})
+	t.Run("AdminEvent counts cancelled registrations", func(t *testing.T) {
+		if _, err := db.Exec(`UPDATE registrations SET status = 'cancelled' WHERE ticket_type_id = 11`); err != nil {
+			t.Fatal(err)
+		}
+		got, err := query.AdminEvent(ctx, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts := map[int64]int64{}
+		for _, ticketType := range got.TicketTypes {
+			if ticketType.RegistrationCount == nil {
+				t.Fatalf("ticket type %d has no registration count", ticketType.ID)
+			}
+			counts[ticketType.ID] = *ticketType.RegistrationCount
+		}
+		if want := map[int64]int64{11: 1, 12: 1}; !reflect.DeepEqual(counts, want) {
+			t.Fatalf("registration counts = %v; want %v", counts, want)
 		}
 	})
 	t.Run("AdminEvent returns drafts", func(t *testing.T) {

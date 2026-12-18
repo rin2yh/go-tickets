@@ -96,6 +96,7 @@ func TestCancelRegistrationHandler(t *testing.T) {
 	testx.NewTable[input, want](t,
 		testx.NewCase("uses authenticated user id", input{}, want{status: http.StatusOK}),
 		testx.NewCase("not found", input{store: fakeStore{cancelErr: ticket.ErrNotFound}}, want{status: http.StatusNotFound}),
+		testx.NewCase("checked in", input{store: fakeStore{cancelErr: ticket.ErrCheckedIn}}, want{status: http.StatusConflict}),
 	).Run(func(t *testing.T, in input, want want) {
 		store := &in.store
 		r := httptest.NewRequest(http.MethodPost, "/api/registrations/cancel", strings.NewReader(`{"ticket_type_id":1,"user_id":"user_Attacker"}`))
@@ -251,6 +252,7 @@ func TestRegisterCommandErrors(t *testing.T) {
 		testx.NewCase("registration not started", input{err: ticket.ErrRegistrationNotStarted}, want{status: http.StatusConflict}),
 		testx.NewCase("registration ended", input{err: ticket.ErrRegistrationEnded}, want{status: http.StatusConflict}),
 		testx.NewCase("event ended", input{err: ticket.ErrEventEnded}, want{status: http.StatusConflict}),
+		testx.NewCase("ticket type deleted concurrently", input{err: ticket.ErrTicketTypeNotFound}, want{status: http.StatusNotFound}),
 		testx.NewCase("unexpected database error", input{err: errors.New("db")}, want{status: http.StatusInternalServerError}),
 	).Run(func(t *testing.T, in input, want want) {
 		store := &fakeStore{registerErr: in.err}
@@ -283,6 +285,44 @@ func TestAdminTicketMutationErrors(t *testing.T) {
 		testAdminMux(&in.store).ServeHTTP(w, req)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
+		}
+	})
+}
+
+func TestAdminDeleteHandlers(t *testing.T) {
+	type input struct {
+		path, user string
+		store      fakeStore
+	}
+	type want struct {
+		status int
+		code   string
+	}
+	testx.NewTable[input, want](t,
+		testx.NewCase("event deleted", input{path: "/api/events/1", user: "user_admin", store: fakeStore{admin: true}}, want{status: http.StatusNoContent}),
+		testx.NewCase("event rejects regular user", input{path: "/api/events/1", user: "user_regular"}, want{status: http.StatusForbidden, code: "forbidden"}),
+		testx.NewCase("event already deleted", input{path: "/api/events/1", user: "user_admin", store: fakeStore{admin: true, deleteEventErr: event.ErrNotFound}}, want{status: http.StatusNotFound, code: "not_found"}),
+		testx.NewCase("event published", input{path: "/api/events/1", user: "user_admin", store: fakeStore{admin: true, deleteEventErr: event.ErrPublished}}, want{status: http.StatusConflict, code: "event_published"}),
+		testx.NewCase("event has registrations", input{path: "/api/events/1", user: "user_admin", store: fakeStore{admin: true, deleteEventErr: event.ErrHasRegistrations}}, want{status: http.StatusConflict, code: "has_registrations"}),
+		testx.NewCase("event database error", input{path: "/api/events/1", user: "user_admin", store: fakeStore{admin: true, deleteEventErr: errors.New("db")}}, want{status: http.StatusInternalServerError, code: "database_error"}),
+		testx.NewCase("event invalid id", input{path: "/api/events/nope", user: "user_admin", store: fakeStore{admin: true}}, want{status: http.StatusBadRequest, code: "invalid_event_id"}),
+		testx.NewCase("ticket type deleted", input{path: "/api/ticket-types/1", user: "user_admin", store: fakeStore{admin: true}}, want{status: http.StatusNoContent}),
+		testx.NewCase("ticket type rejects regular user", input{path: "/api/ticket-types/1", user: "user_regular"}, want{status: http.StatusForbidden, code: "forbidden"}),
+		testx.NewCase("ticket type already deleted", input{path: "/api/ticket-types/1", user: "user_admin", store: fakeStore{admin: true, deleteTicketTypeErr: ticket.ErrTicketTypeNotFound}}, want{status: http.StatusNotFound, code: "not_found"}),
+		testx.NewCase("ticket type has registrations", input{path: "/api/ticket-types/1", user: "user_admin", store: fakeStore{admin: true, deleteTicketTypeErr: ticket.ErrHasRegistrations}}, want{status: http.StatusConflict, code: "has_registrations"}),
+		testx.NewCase("last ticket type of published event", input{path: "/api/ticket-types/1", user: "user_admin", store: fakeStore{admin: true, deleteTicketTypeErr: ticket.ErrLastTicketOfPublished}}, want{status: http.StatusConflict, code: "last_ticket_of_published_event"}),
+		testx.NewCase("ticket type database error", input{path: "/api/ticket-types/1", user: "user_admin", store: fakeStore{admin: true, deleteTicketTypeErr: errors.New("db")}}, want{status: http.StatusInternalServerError, code: "database_error"}),
+		testx.NewCase("ticket type invalid id", input{path: "/api/ticket-types/0", user: "user_admin", store: fakeStore{admin: true}}, want{status: http.StatusBadRequest, code: "invalid_ticket_type_id"}),
+	).Run(func(t *testing.T, in input, want want) {
+		req := httptest.NewRequest(http.MethodDelete, in.path, nil)
+		req.Header.Set("X-Test-Authenticated-User", in.user)
+		w := httptest.NewRecorder()
+		testAdminMux(&in.store).ServeHTTP(w, req)
+		if w.Code != want.status {
+			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
+		}
+		if want.code != "" && !strings.Contains(w.Body.String(), `"`+want.code+`"`) {
+			t.Fatalf("body = %s, want code %q", w.Body.String(), want.code)
 		}
 	})
 }
@@ -421,6 +461,8 @@ func testAdminMux(store *fakeStore) *http.ServeMux {
 	mux.Handle("PUT /api/events/{id}", adminOnly(http.HandlerFunc(events.UpdateEvent)))
 	mux.Handle("POST /api/events/{id}/ticket-types", adminOnly(http.HandlerFunc(h.CreateTicketType)))
 	mux.Handle("PUT /api/ticket-types/{id}", adminOnly(http.HandlerFunc(h.UpdateTicketType)))
+	mux.Handle("DELETE /api/events/{id}", adminOnly(http.HandlerFunc(events.DeleteEvent)))
+	mux.Handle("DELETE /api/ticket-types/{id}", adminOnly(http.HandlerFunc(h.DeleteTicketType)))
 	return mux
 }
 

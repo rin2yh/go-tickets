@@ -23,9 +23,11 @@ func (q httpQuery) AdminEvent(context.Context, int64) (event.Event, error) {
 type httpCommand struct {
 	createErr error
 	updateErr error
+	deleteErr error
 }
 
 func (c httpCommand) CreateEvent(context.Context, event.EventInput) (int64, error) {
 	return 42, c.createErr
 }
 func (c httpCommand) UpdateEvent(context.Context, int64, event.EventInput) error { return c.updateErr }
+func (c httpCommand) DeleteEvent(context.Context, int64) error                   { return c.deleteErr }

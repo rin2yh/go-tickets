@@ -199,3 +199,55 @@ export function saveErrorMessage(code?: string) {
   };
   return (code && messages[code]) || "保存できませんでした";
 }
+
+export function deleteEvent(getToken: () => Promise<string | null>, eventId: number) {
+  return deleteResource(getToken, `/api/events/${eventId}`);
+}
+
+export function deleteTicketType(getToken: () => Promise<string | null>, ticketTypeId: number) {
+  return deleteResource(getToken, `/api/ticket-types/${ticketTypeId}`);
+}
+
+function deleteResource(getToken: () => Promise<string | null>, path: string) {
+  return Result.pipe(
+    Result.try({
+      try: async () => {
+        const token = await getToken();
+        return fetch(path, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token ?? ""}` },
+        });
+      },
+      catch: (error) =>
+        error instanceof Error ? error : new Error("削除できませんでした", { cause: error }),
+    }),
+    Result.andThen((response) => {
+      if (response.ok) return Result.succeed(undefined);
+
+      return Result.pipe(
+        Result.try({
+          try: async () => {
+            const payload: { error?: string } = await response.json();
+            return payload;
+          },
+          catch: (error) =>
+            error instanceof Error ? error : new Error("削除できませんでした", { cause: error }),
+        }),
+        Result.orElse(() => Result.succeed({ error: undefined })),
+        Result.andThen((payload) => Result.fail(new Error(deleteErrorMessage(payload.error)))),
+      );
+    }),
+  );
+}
+
+export function deleteErrorMessage(code?: string) {
+  const messages: Record<string, string> = {
+    forbidden: "管理者権限がありません",
+    not_found: "すでに削除されています。画面を更新してください",
+    has_registrations: "申込（取消済みを含む）があるため削除できません",
+    event_published: "公開中のイベントは削除できません。下書きに戻してから削除してください",
+    last_ticket_of_published_event:
+      "公開中のイベントの最後のチケット種別は削除できません。下書きに戻してから削除してください",
+  };
+  return (code && messages[code]) || "削除できませんでした";
+}

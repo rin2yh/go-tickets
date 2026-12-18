@@ -6,7 +6,11 @@ import (
 	"errors"
 )
 
-var ErrNotFound = errors.New("event_not_found")
+var (
+	ErrNotFound         = errors.New("event_not_found")
+	ErrPublished        = errors.New("event_published")
+	ErrHasRegistrations = errors.New("has_registrations")
+)
 
 type TicketType struct {
 	ID                   int64   `json:"id"`
@@ -15,6 +19,8 @@ type TicketType struct {
 	Reserved             int64   `json:"reserved"`
 	RegistrationStartsAt *string `json:"registration_starts_at"`
 	RegistrationEndsAt   *string `json:"registration_ends_at"`
+	// RegistrationCount includes cancelled registrations and is returned only to administrators.
+	RegistrationCount *int64 `json:"registration_count,omitempty"`
 }
 
 type Event struct {
@@ -49,6 +55,7 @@ type Query interface {
 type Command interface {
 	CreateEvent(context.Context, EventInput) (int64, error)
 	UpdateEvent(context.Context, int64, EventInput) error
+	DeleteEvent(context.Context, int64) error
 }
 
 type SQLQuery struct{ DB *sql.DB }

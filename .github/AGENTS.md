@@ -25,3 +25,8 @@
 - 外部入力を `run:` の shell 文字列へ直接埋め込まない。必要なら `env:` 経由で渡し、安全に扱う。
 - job 間で同じ runner、Action、セットアップ手順を使う場合は、既存の workflow 内の共通定義を再利用する。
 - workflow の変更後は YAML と GitHub Actions の式・構文を確認し、Action の SHA、権限、runner 指定に矛盾がないことをレビューする。
+
+## 依存監査
+
+- PR の依存監査（`Audit frontend dependencies` / `Audit Go dependencies`）は、その PR が依存ファイルを変えたときだけ実際に走る。後から公開された advisory は、`audit.yml` の定期実行が Issue「依存の脆弱性監査が失敗しています」で知らせる。
+- 依存を変えない PR では監査の失敗に対応しない。対応は依存を更新する別の PR で行う。
