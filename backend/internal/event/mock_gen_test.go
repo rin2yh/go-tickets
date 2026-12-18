@@ -2,24 +2,22 @@
 // source: github.com/rin2yh/go-tickets/internal/event.Query
 // source: github.com/rin2yh/go-tickets/internal/event.Command
 
-package event_test
+package event
 
 import (
 	"context"
 	"sync"
-
-	"github.com/rin2yh/go-tickets/internal/event"
 )
 
 // If this fails to compile, event.Query has changed: run "mimic gen".
-var _ event.Query = (*QueryMock)(nil)
+var _ Query = (*QueryMock)(nil)
 
 // QueryMock is a mock of event.Query.
 type QueryMock struct {
-	AdminEventFunc  func(ctx context.Context, id int64) (event.Event, error)
-	AdminEventsFunc func(ctx context.Context) ([]event.Event, error)
-	EventFunc       func(ctx context.Context, id int64) (event.Event, error)
-	EventsFunc      func(ctx context.Context) ([]event.Event, error)
+	AdminEventFunc  func(ctx context.Context, id int64) (Event, error)
+	AdminEventsFunc func(ctx context.Context) ([]Event, error)
+	EventFunc       func(ctx context.Context, id int64) (Event, error)
+	EventsFunc      func(ctx context.Context) ([]Event, error)
 
 	mu               sync.Mutex
 	callsAdminEvent  []QueryMockAdminEventCall
@@ -34,7 +32,7 @@ type QueryMockAdminEventCall = struct {
 	ID  int64
 }
 
-func (mock *QueryMock) AdminEvent(ctx context.Context, id int64) (event.Event, error) {
+func (mock *QueryMock) AdminEvent(ctx context.Context, id int64) (Event, error) {
 	if mock.AdminEventFunc == nil {
 		panic("mimic: QueryMock.AdminEvent called, but AdminEventFunc is nil")
 	}
@@ -59,7 +57,7 @@ type QueryMockAdminEventsCall = struct {
 	Ctx context.Context
 }
 
-func (mock *QueryMock) AdminEvents(ctx context.Context) ([]event.Event, error) {
+func (mock *QueryMock) AdminEvents(ctx context.Context) ([]Event, error) {
 	if mock.AdminEventsFunc == nil {
 		panic("mimic: QueryMock.AdminEvents called, but AdminEventsFunc is nil")
 	}
@@ -85,7 +83,7 @@ type QueryMockEventCall = struct {
 	ID  int64
 }
 
-func (mock *QueryMock) Event(ctx context.Context, id int64) (event.Event, error) {
+func (mock *QueryMock) Event(ctx context.Context, id int64) (Event, error) {
 	if mock.EventFunc == nil {
 		panic("mimic: QueryMock.Event called, but EventFunc is nil")
 	}
@@ -110,7 +108,7 @@ type QueryMockEventsCall = struct {
 	Ctx context.Context
 }
 
-func (mock *QueryMock) Events(ctx context.Context) ([]event.Event, error) {
+func (mock *QueryMock) Events(ctx context.Context) ([]Event, error) {
 	if mock.EventsFunc == nil {
 		panic("mimic: QueryMock.Events called, but EventsFunc is nil")
 	}
@@ -131,13 +129,13 @@ func (mock *QueryMock) EventsCalls() []QueryMockEventsCall {
 }
 
 // If this fails to compile, event.Command has changed: run "mimic gen".
-var _ event.Command = (*CommandMock)(nil)
+var _ Command = (*CommandMock)(nil)
 
 // CommandMock is a mock of event.Command.
 type CommandMock struct {
-	CreateEventFunc func(ctx context.Context, input event.EventInput) (int64, error)
+	CreateEventFunc func(ctx context.Context, input EventInput) (int64, error)
 	DeleteEventFunc func(ctx context.Context, id int64) error
-	UpdateEventFunc func(ctx context.Context, id int64, input event.EventInput) error
+	UpdateEventFunc func(ctx context.Context, id int64, input EventInput) error
 
 	mu               sync.Mutex
 	callsCreateEvent []CommandMockCreateEventCall
@@ -148,10 +146,10 @@ type CommandMock struct {
 // CommandMockCreateEventCall is one call of Command.CreateEvent.
 type CommandMockCreateEventCall = struct {
 	Ctx   context.Context
-	Input event.EventInput
+	Input EventInput
 }
 
-func (mock *CommandMock) CreateEvent(ctx context.Context, input event.EventInput) (int64, error) {
+func (mock *CommandMock) CreateEvent(ctx context.Context, input EventInput) (int64, error) {
 	if mock.CreateEventFunc == nil {
 		panic("mimic: CommandMock.CreateEvent called, but CreateEventFunc is nil")
 	}
@@ -201,10 +199,10 @@ func (mock *CommandMock) DeleteEventCalls() []CommandMockDeleteEventCall {
 type CommandMockUpdateEventCall = struct {
 	Ctx   context.Context
 	ID    int64
-	Input event.EventInput
+	Input EventInput
 }
 
-func (mock *CommandMock) UpdateEvent(ctx context.Context, id int64, input event.EventInput) error {
+func (mock *CommandMock) UpdateEvent(ctx context.Context, id int64, input EventInput) error {
 	if mock.UpdateEventFunc == nil {
 		panic("mimic: CommandMock.UpdateEvent called, but UpdateEventFunc is nil")
 	}

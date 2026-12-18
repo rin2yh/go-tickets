@@ -14,9 +14,7 @@ import (
 
 const metadataKey = "participant_name"
 
-// mimic v0.1.1 は -o で interface と同じディレクトリに出すと、-pkg profile_test でも出力先を profile と
-// 見なして修飾を落とすため、標準出力をリダイレクトする。mimic の版を上げるときに見直す。
-//go:generate sh -c "go tool mimic gen -pkg profile_test . ClerkUsers > mock_gen_test.go"
+//go:generate go tool mimic gen -o mock_gen_test.go . ClerkUsers
 
 // ClerkUsers is the part of the Clerk Backend API users client the store uses.
 // *clerkuser.Client satisfies it.

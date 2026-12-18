@@ -13,9 +13,9 @@ import (
 	"github.com/rin2yh/go-tickets/x/test"
 )
 
-// queryReturning は、どの読み取りも同じ結果を返す QueryMock を返す。
-func queryReturning(e event.Event, events []event.Event, err error) *QueryMock {
-	return &QueryMock{
+// queryReturning は、どの読み取りも同じ結果を返す event.QueryMock を返す。
+func queryReturning(e event.Event, events []event.Event, err error) *event.QueryMock {
+	return &event.QueryMock{
 		EventsFunc:      func(context.Context) ([]event.Event, error) { return events, err },
 		AdminEventsFunc: func(context.Context) ([]event.Event, error) { return events, err },
 		EventFunc:       func(context.Context, int64) (event.Event, error) { return e, err },
@@ -23,9 +23,9 @@ func queryReturning(e event.Event, events []event.Event, err error) *QueryMock {
 	}
 }
 
-// commandReturning は、どの書き込みも err を返す CommandMock を返す。作成したイベントの ID は 42。
-func commandReturning(err error) *CommandMock {
-	return &CommandMock{
+// commandReturning は、どの書き込みも err を返す event.CommandMock を返す。作成したイベントの ID は 42。
+func commandReturning(err error) *event.CommandMock {
+	return &event.CommandMock{
 		CreateEventFunc: func(context.Context, event.EventInput) (int64, error) { return 42, err },
 		UpdateEventFunc: func(context.Context, int64, event.EventInput) error { return err },
 		DeleteEventFunc: func(context.Context, int64) error { return err },
@@ -35,7 +35,7 @@ func commandReturning(err error) *CommandMock {
 func TestHandlerListEndpoints(t *testing.T) {
 	type input struct {
 		admin bool
-		query *QueryMock
+		query *event.QueryMock
 	}
 	type want struct {
 		status     int
@@ -47,7 +47,7 @@ func TestHandlerListEndpoints(t *testing.T) {
 		testx.NewCase("admin list includes drafts", input{admin: true, query: queryReturning(event.Event{}, []event.Event{{ID: 2, PublicationStatus: "draft"}}, nil)}, want{status: http.StatusOK, containsID: true}),
 		testx.NewCase("admin list database error", input{admin: true, query: queryReturning(event.Event{}, nil, errors.New("db"))}, want{status: http.StatusInternalServerError}),
 	).Run(func(t *testing.T, in input, want want) {
-		h := event.NewHandler(in.query, &CommandMock{})
+		h := event.NewHandler(in.query, &event.CommandMock{})
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest(http.MethodGet, "/events", nil)
 		if in.admin {
@@ -66,7 +66,7 @@ func TestHandlerListEndpoints(t *testing.T) {
 
 func TestHandlerAdminEvent(t *testing.T) {
 	type input struct {
-		query *QueryMock
+		query *event.QueryMock
 		id    string
 	}
 	type want struct{ status int }
@@ -74,12 +74,12 @@ func TestHandlerAdminEvent(t *testing.T) {
 		testx.NewCase("returns draft", input{query: queryReturning(event.Event{ID: 2, Name: "Draft"}, nil, nil), id: "2"}, want{status: http.StatusOK}),
 		testx.NewCase("not found", input{query: queryReturning(event.Event{}, nil, sql.ErrNoRows), id: "2"}, want{status: http.StatusNotFound}),
 		testx.NewCase("database failure", input{query: queryReturning(event.Event{}, nil, errors.New("db")), id: "2"}, want{status: http.StatusInternalServerError}),
-		testx.NewCase("invalid id", input{query: &QueryMock{}, id: "bad"}, want{status: http.StatusBadRequest}),
+		testx.NewCase("invalid id", input{query: &event.QueryMock{}, id: "bad"}, want{status: http.StatusBadRequest}),
 	).Run(func(t *testing.T, in input, want want) {
 		r := httptest.NewRequest(http.MethodGet, "/events/"+in.id, nil)
 		r.SetPathValue("id", in.id)
 		w := httptest.NewRecorder()
-		event.NewHandler(in.query, &CommandMock{}).AdminEvent(w, r)
+		event.NewHandler(in.query, &event.CommandMock{}).AdminEvent(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -103,7 +103,7 @@ func TestHandlerEvent(t *testing.T) {
 		r := httptest.NewRequest(http.MethodGet, "/events/"+in.id, nil)
 		r.SetPathValue("id", in.id)
 		w := httptest.NewRecorder()
-		event.NewHandler(queryReturning(event.Event{}, nil, in.err), &CommandMock{}).Event(w, r)
+		event.NewHandler(queryReturning(event.Event{}, nil, in.err), &event.CommandMock{}).Event(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -120,7 +120,7 @@ func TestHandlerCreateEvent(t *testing.T) {
 	).Run(func(t *testing.T, in input, want want) {
 		r := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(in.body))
 		w := httptest.NewRecorder()
-		event.NewHandler(&QueryMock{}, commandReturning(nil)).CreateEvent(w, r)
+		event.NewHandler(&event.QueryMock{}, commandReturning(nil)).CreateEvent(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -131,7 +131,7 @@ func TestHandlerUpdateEventErrors(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPut, "/events/1", strings.NewReader(`{"name":"Draft"}`))
 	r.SetPathValue("id", "1")
 	w := httptest.NewRecorder()
-	event.NewHandler(&QueryMock{}, commandReturning(event.ErrNotFound)).UpdateEvent(w, r)
+	event.NewHandler(&event.QueryMock{}, commandReturning(event.ErrNotFound)).UpdateEvent(w, r)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("status = %d", w.Code)
 	}
@@ -155,7 +155,7 @@ func TestCreateEventValidationAndErrors(t *testing.T) {
 	).Run(func(t *testing.T, in input, want want) {
 		r := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(in.body))
 		w := httptest.NewRecorder()
-		event.NewHandler(&QueryMock{}, commandReturning(in.commandErr)).CreateEvent(w, r)
+		event.NewHandler(&event.QueryMock{}, commandReturning(in.commandErr)).CreateEvent(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -175,7 +175,7 @@ func TestEventNameLengthCountsCharacters(t *testing.T) {
 		testx.NewCase("201 ASCII characters", input{strings.Repeat("n", 201)}, want{status: http.StatusBadRequest, code: "invalid_name"}),
 	).Run(func(t *testing.T, in input, want want) {
 		w := httptest.NewRecorder()
-		event.NewHandler(&QueryMock{}, commandReturning(nil)).CreateEvent(w, httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(`{"name":"`+in.name+`"}`)))
+		event.NewHandler(&event.QueryMock{}, commandReturning(nil)).CreateEvent(w, httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(`{"name":"`+in.name+`"}`)))
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -205,7 +205,7 @@ func TestEventInputErrorCodes(t *testing.T) {
 		testx.NewTable[input, want](t, cases...).Run(func(t *testing.T, in input, want want) {
 			w := httptest.NewRecorder()
 			// 入力の検証で止まるので Command は呼ばれない（呼ばれると生成物が panic する）。
-			event.NewHandler(&QueryMock{}, &CommandMock{}).CreateEvent(w, httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(in.body)))
+			event.NewHandler(&event.QueryMock{}, &event.CommandMock{}).CreateEvent(w, httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(in.body)))
 			assertErrorCode(t, w, want.code)
 		})
 	})
@@ -214,7 +214,7 @@ func TestEventInputErrorCodes(t *testing.T) {
 			r := httptest.NewRequest(http.MethodPut, "/events/1", strings.NewReader(in.body))
 			r.SetPathValue("id", "1")
 			w := httptest.NewRecorder()
-			event.NewHandler(&QueryMock{}, &CommandMock{}).UpdateEvent(w, r)
+			event.NewHandler(&event.QueryMock{}, &event.CommandMock{}).UpdateEvent(w, r)
 			assertErrorCode(t, w, want.code)
 		})
 	})
@@ -246,7 +246,7 @@ func TestUpdateEventInputErrors(t *testing.T) {
 		r.SetPathValue("id", in.id)
 		w := httptest.NewRecorder()
 		command := commandReturning(in.commandErr)
-		event.NewHandler(&QueryMock{}, command).UpdateEvent(w, r)
+		event.NewHandler(&event.QueryMock{}, command).UpdateEvent(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}

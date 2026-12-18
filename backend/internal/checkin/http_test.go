@@ -133,8 +133,8 @@ func TestAttendeesHandlerForwardsQuery(t *testing.T) {
 		testx.NewCase("trims query and forwards page", input{"/api/admin/events/7/check-ins?q=%20Ada%20&page=3"}, want{http.StatusOK, "Ada", 3}),
 	).Run(func(t *testing.T, in input, want want) {
 		db := seededDB(t)
-		query := &QueryMock{AttendeesFunc: emptyAttendees}
-		w := serve(testMux(db, query, &CommandMock{}), http.MethodGet, in.path, "admin")
+		query := &checkin.QueryMock{AttendeesFunc: emptyAttendees}
+		w := serve(testMux(db, query, &checkin.CommandMock{}), http.MethodGet, in.path, "admin")
 		calls := query.AttendeesCalls()
 		if w.Code != want.status || len(calls) != 1 {
 			t.Fatalf("status = %d, calls = %d", w.Code, len(calls))
@@ -155,10 +155,10 @@ func TestCheckInHandlerDatabaseErrors(t *testing.T) {
 	).Run(func(t *testing.T, in input, want want) {
 		db := seededDB(t)
 		failure := errors.New("db")
-		query := &QueryMock{AttendeesFunc: func(context.Context, int64, string, int) (checkin.Page, error) {
+		query := &checkin.QueryMock{AttendeesFunc: func(context.Context, int64, string, int) (checkin.Page, error) {
 			return checkin.Page{}, failure
 		}}
-		command := &CommandMock{
+		command := &checkin.CommandMock{
 			CheckInFunc: func(context.Context, int64, int64, string, string) (checkin.CheckIn, error) {
 				return checkin.CheckIn{}, failure
 			},
