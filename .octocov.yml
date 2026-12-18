@@ -1,7 +1,15 @@
 coverage:
   paths:
     - backend/coverage.out
-  acceptable: 60%
+  acceptable: 80%
+  exclude:
+    # Workers の配線。Admin は js/wasm でしか作れず go test で数えられないので、E2E で確かめる。
+    - backend/cmd/**
+    # 試験用の部品（テストの DB・テーブル駆動の枠）。
+    - backend/internal/test/**
+    - backend/x/test/**
+    # 開発用の静的解析（自作の analyzer）。
+    - backend/tool/**
 
 codeToTestRatio:
   acceptable: 1:1.1
