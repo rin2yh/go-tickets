@@ -122,7 +122,10 @@ describe("イベント詳細", () => {
     ).toBeTruthy();
     expect(within(student!).getByText("満席")).toBeTruthy();
     expect(within(student!).getByText("残席 0")).toBeTruthy();
-    expect(within(student!).queryByRole("button")).toBeNull();
+    // 満席でもボタンは消さずに無効にし、理由の文を添える。
+    const studentButton = within(student!).getByRole("button", { name: "学生を申し込む" });
+    expect(studentButton.hasAttribute("disabled")).toBe(true);
+    expect(within(student!).getByText("満席のため申し込めません")).toBeTruthy();
   });
 
   it("開催日時・会場・説明が未登録なら項目ごと省略する", async () => {

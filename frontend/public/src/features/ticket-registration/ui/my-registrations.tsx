@@ -1,10 +1,11 @@
 import { useAuth } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Badge } from "@go-tickets/ui/components/badge";
 import { Button } from "@go-tickets/ui/components/button";
 import type { MyRegistration } from "../api/registration";
 import { registrationsQueryOptions, useRegistrationMutation } from "../model/registration-query";
+import { cancelBlockReason } from "../model/ticket-status";
 import { CheckInQr } from "./check-in-qr";
 import { RegistrationFeedback } from "./registration-feedback";
 
@@ -76,7 +77,10 @@ function RegistrationItem({
   onCancel: (ticketTypeId: number) => void;
 }) {
   const [qrOpen, setQrOpen] = useState(false);
+  const reasonId = useId();
   const active = item.status === "active";
+  // 処理中は理由を出さず、受付済みならキャンセルできない理由をボタンの下に常に示す。
+  const reason = !active || busy ? null : cancelBlockReason(item);
   const qrId = `check-in-qr-${item.ticket_type_id}`;
   const label = `${item.event_name} / ${item.ticket_name}`;
 
@@ -89,30 +93,77 @@ function RegistrationItem({
         </Badge>
         {active && (
           <>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-expanded={qrOpen}
-              aria-controls={qrOpen ? qrId : undefined}
-              aria-label={`${label}の受付用QRを${qrOpen ? "閉じる" : "表示"}`}
-              onClick={() => setQrOpen((open) => !open)}
-            >
-              {qrOpen ? "QRを閉じる" : "QRを表示"}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
+            <QrToggle
+              open={qrOpen}
+              qrId={qrId}
+              label={label}
+              onToggle={() => setQrOpen((open) => !open)}
+            />
+            <CancelButton
+              busy={busy}
+              reasonId={reason ? reasonId : undefined}
               onClick={() => onCancel(item.ticket_type_id)}
-            >
-              キャンセル
-            </Button>
+            />
           </>
         )}
       </span>
+      {reason && (
+        <p id={reasonId} className="m-0 basis-full text-sm text-muted-foreground">
+          {reason}
+        </p>
+      )}
       {active && qrOpen && (
         <CheckInQr id={qrId} ticketTypeId={item.ticket_type_id} ticketLabel={label} />
       )}
     </li>
+  );
+}
+
+function QrToggle({
+  open,
+  qrId,
+  label,
+  onToggle,
+}: {
+  open: boolean;
+  qrId: string;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-expanded={open}
+      aria-controls={open ? qrId : undefined}
+      aria-label={`${label}の受付用QRを${open ? "閉じる" : "表示"}`}
+      onClick={onToggle}
+    >
+      {open ? "QRを閉じる" : "QRを表示"}
+    </Button>
+  );
+}
+
+// 理由があれば押せず、aria-describedby で理由の文を指す。処理中は理由を出さない。
+function CancelButton({
+  busy,
+  reasonId,
+  onClick,
+}: {
+  busy: boolean;
+  reasonId: string | undefined;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={busy || Boolean(reasonId)}
+      aria-busy={busy || undefined}
+      aria-describedby={reasonId}
+      onClick={onClick}
+    >
+      {busy ? "処理中…" : "キャンセル"}
+    </Button>
   );
 }
