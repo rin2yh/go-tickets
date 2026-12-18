@@ -3,8 +3,8 @@ module github.com/rin2yh/go-tickets
 go 1.27.5
 
 require (
-	github.com/clerk/clerk-sdk-go/v2 v2.11.1
-	github.com/go-jose/go-jose/v3 v3.0.5
+	github.com/clerk/clerk-sdk-go/v2 v2.12.0
+	github.com/go-jose/go-jose/v4 v4.1.6
 	github.com/stephenafamo/bob v0.51.0
 	github.com/syumai/workers-go v0.36.0
 	golang.org/x/tools v0.54.0
@@ -23,7 +23,6 @@ require (
 	github.com/fatih/color v1.13.0 // indirect
 	github.com/fe3dback/go-arch-lint v1.19.3 // indirect
 	github.com/fe3dback/go-yaml v1.14.0 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 // indirect
 	github.com/golang/groupcache v0.0.0-20210331224755-41bb18bfe9da // indirect
@@ -38,8 +37,9 @@ require (
 	github.com/qdm12/reprint v0.0.0-20200326205758-722754a53494 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/rivo/uniseg v0.4.3 // indirect
+	github.com/sivchari/gomu v0.3.0 // indirect
 	github.com/sivchari/mimic v0.1.1 // indirect
-	github.com/spf13/cobra v1.7.0 // indirect
+	github.com/spf13/cobra v1.8.0 // indirect
 	github.com/spf13/pflag v1.0.5 // indirect
 	github.com/stephenafamo/scan v0.9.0 // indirect
 	github.com/xeipuuv/gojsonpointer v0.0.0-20180127040702-4e3ac2762d5f // indirect
@@ -69,6 +69,7 @@ require (
 
 tool (
 	github.com/fe3dback/go-arch-lint
+	github.com/sivchari/gomu/cmd/gomu
 	github.com/sivchari/mimic/cmd/mimic
 	github.com/syumai/workers-go/cmd/workers-assets-gen
 	golang.org/x/vuln/cmd/govulncheck

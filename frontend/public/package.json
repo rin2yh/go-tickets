@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "astro build",
-    "lint": "oxlint .",
+    "lint": "oxlint . && depcruise src",
     "test": "vitest run",
     "typecheck": "astro-check --tsconfig tsconfig.astro-check.json && node ./node_modules/typescript-7/bin/tsc --noEmit"
   },
@@ -14,7 +14,7 @@
     "@go-tickets/ui": "workspace:*",
     "@praha/byethrow": "catalog:",
     "@tanstack/react-query": "^5.104.0",
-    "astro": "7.5.0",
+    "astro": "7.5.1",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-markdown": "^10.1.0",
@@ -29,6 +29,7 @@
     "@types/react-dom": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "babel-plugin-react-compiler": "catalog:",
+    "dependency-cruiser": "catalog:",
     "jsdom": "catalog:",
     "typescript": "6.0.3",
     "typescript-7": "npm:typescript@7.0.2",

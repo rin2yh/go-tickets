@@ -32,7 +32,7 @@ func TestEventTextLengthLimits(t *testing.T) {
 	t.Run("create", func(t *testing.T) {
 		testx.NewTable[input, want](t, cases...).Run(func(t *testing.T, in input, want want) {
 			w := httptest.NewRecorder()
-			event.NewHandler(&QueryMock{}, commandReturning(nil)).CreateEvent(w, httptest.NewRequest(http.MethodPost, "/events", textBody(t, in.field, in.value)))
+			event.NewHandler(&event.QueryMock{}, commandReturning(nil)).CreateEvent(w, httptest.NewRequest(http.MethodPost, "/events", textBody(t, in.field, in.value)))
 			assertTextLimit(t, w, http.StatusCreated, want.code)
 		})
 	})
@@ -41,7 +41,7 @@ func TestEventTextLengthLimits(t *testing.T) {
 			r := httptest.NewRequest(http.MethodPut, "/events/1", textBody(t, in.field, in.value))
 			r.SetPathValue("id", "1")
 			w := httptest.NewRecorder()
-			event.NewHandler(&QueryMock{}, commandReturning(nil)).UpdateEvent(w, r)
+			event.NewHandler(&event.QueryMock{}, commandReturning(nil)).UpdateEvent(w, r)
 			assertTextLimit(t, w, http.StatusOK, want.code)
 		})
 	})

@@ -2,21 +2,19 @@
 // source: github.com/rin2yh/go-tickets/internal/checkin.Query
 // source: github.com/rin2yh/go-tickets/internal/checkin.Command
 
-package checkin_test
+package checkin
 
 import (
 	"context"
 	"sync"
-
-	"github.com/rin2yh/go-tickets/internal/checkin"
 )
 
 // If this fails to compile, checkin.Query has changed: run "mimic gen".
-var _ checkin.Query = (*QueryMock)(nil)
+var _ Query = (*QueryMock)(nil)
 
 // QueryMock is a mock of checkin.Query.
 type QueryMock struct {
-	AttendeesFunc func(ctx context.Context, eventID int64, q string, page int) (checkin.Page, error)
+	AttendeesFunc func(ctx context.Context, eventID int64, q string, page int) (Page, error)
 
 	mu             sync.Mutex
 	callsAttendees []QueryMockAttendeesCall
@@ -30,7 +28,7 @@ type QueryMockAttendeesCall = struct {
 	Page    int
 }
 
-func (mock *QueryMock) Attendees(ctx context.Context, eventID int64, q string, page int) (checkin.Page, error) {
+func (mock *QueryMock) Attendees(ctx context.Context, eventID int64, q string, page int) (Page, error) {
 	if mock.AttendeesFunc == nil {
 		panic("mimic: QueryMock.Attendees called, but AttendeesFunc is nil")
 	}
@@ -51,11 +49,11 @@ func (mock *QueryMock) AttendeesCalls() []QueryMockAttendeesCall {
 }
 
 // If this fails to compile, checkin.Command has changed: run "mimic gen".
-var _ checkin.Command = (*CommandMock)(nil)
+var _ Command = (*CommandMock)(nil)
 
 // CommandMock is a mock of checkin.Command.
 type CommandMock struct {
-	CheckInFunc func(ctx context.Context, eventID int64, registrationID int64, adminUserID string, method string) (checkin.CheckIn, error)
+	CheckInFunc func(ctx context.Context, eventID int64, registrationID int64, adminUserID string, method string) (CheckIn, error)
 	UndoFunc    func(ctx context.Context, eventID int64, registrationID int64) error
 
 	mu           sync.Mutex
@@ -72,7 +70,7 @@ type CommandMockCheckInCall = struct {
 	Method         string
 }
 
-func (mock *CommandMock) CheckIn(ctx context.Context, eventID int64, registrationID int64, adminUserID string, method string) (checkin.CheckIn, error) {
+func (mock *CommandMock) CheckIn(ctx context.Context, eventID int64, registrationID int64, adminUserID string, method string) (CheckIn, error) {
 	if mock.CheckInFunc == nil {
 		panic("mimic: CommandMock.CheckIn called, but CheckInFunc is nil")
 	}

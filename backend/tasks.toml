@@ -58,3 +58,16 @@ go tool govulncheck ./...
 # and only switch the target platform for the Worker entrypoints.
 GOOS=js GOARCH=wasm "$(go tool -n govulncheck)" ./cmd/...
 '''
+
+[mutation]
+description = "Run mutation testing (gomu) on all backend production code"
+dir = "backend"
+# gomu は対象のパスの直下に .git が無いと差分を取れないので、リポジトリの根（..）を対象にする。
+# 除外は根の .gomuignore。報告と履歴は実行した backend/ にできる。閾値では落とさない。報告の形式は GOMU_OUTPUT（json・html・console）。
+run = "go tool gomu run .. --incremental=false --output ${GOMU_OUTPUT:-console} --fail-on-gate=false"
+
+[mutation-changed]
+description = "Run mutation testing (gomu) only on backend files changed from the base commit"
+dir = "backend"
+# 差分の基準は BASE_SHA（無ければ origin/main との分岐点）。閾値では落とさない。
+run = 'go tool gomu run .. --base-sha "${BASE_SHA:-$(git merge-base origin/main HEAD)}" --output ${GOMU_OUTPUT:-console} --fail-on-gate=false'

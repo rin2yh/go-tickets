@@ -45,9 +45,7 @@ type EventInput struct {
 	PublicationStatus string
 }
 
-// mimic v0.1.1 は -o で interface と同じディレクトリに出すと、-pkg event_test でも出力先を event と
-// 見なして event.Event などの修飾を落とすため、標準出力をリダイレクトする。mimic の版を上げるときに見直す。
-//go:generate sh -c "go tool mimic gen -pkg event_test . Query Command > mock_gen_test.go"
+//go:generate go tool mimic gen -o mock_gen_test.go . Query Command
 
 type Query interface {
 	Events(ctx context.Context) ([]Event, error)
