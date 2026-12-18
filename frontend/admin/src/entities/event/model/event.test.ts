@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { validateEventInput, type EventInput } from "./event";
+
+const draft: EventInput = {
+  name: "Go Conference",
+  description: "",
+  starts_at: null,
+  ends_at: null,
+  venue_name: null,
+  venue_address: null,
+  publication_status: "draft",
+};
+
+describe("validateEventInput", () => {
+  it("accepts a draft with only a name", () => {
+    expect(validateEventInput(draft)).toEqual({});
+  });
+
+  it.each([
+    ["", "イベント名を入力してください"],
+    ["   ", "イベント名を入力してください"],
+    ["a".repeat(201), "イベント名は200文字以内で入力してください"],
+  ])("rejects the name %j", (name, message) => {
+    expect(validateEventInput({ ...draft, name })).toEqual({ name: message });
+  });
+
+  it("requires a description and both datetimes when publishing", () => {
+    expect(
+      validateEventInput({ ...draft, description: " ", publication_status: "published" }),
+    ).toEqual({
+      description: "公開するイベントには説明が必要です",
+      startsAt: "公開するイベントには開催開始日時が必要です",
+      endsAt: "公開するイベントには開催終了日時が必要です",
+    });
+  });
+
+  it.each([
+    ["the same time", "2027-05-01T01:00:00.000Z"],
+    ["an earlier time", "2027-05-01T00:00:00.000Z"],
+  ])("rejects an end at %s as the start, even for a draft", (_, endsAt) => {
+    expect(
+      validateEventInput({ ...draft, starts_at: "2027-05-01T01:00:00.000Z", ends_at: endsAt }),
+    ).toEqual({ endsAt: "開催終了日時は開始日時より後にしてください" });
+  });
+});

@@ -1,4 +1,12 @@
-export type { Event, TicketType, EventSummary, EventInput } from "./model/event";
+export type {
+  Event,
+  TicketType,
+  EventSummary,
+  EventInput,
+  EventField,
+  EventFieldErrors,
+} from "./model/event";
+export { EventInputError, EVENT_NAME_MAX_LENGTH, validateEventInput } from "./model/event";
 export { EventProvider, useEvent } from "./model/context";
 export {
   EventRequestError,
