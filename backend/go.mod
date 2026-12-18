@@ -3,7 +3,7 @@ module github.com/rin2yh/go-tickets
 go 1.27.5
 
 require (
-	github.com/clerk/clerk-sdk-go/v2 v2.11.1
+	github.com/clerk/clerk-sdk-go/v2 v2.12.0
 	github.com/go-jose/go-jose/v3 v3.0.5
 	github.com/stephenafamo/bob v0.51.0
 	github.com/syumai/workers-go v0.36.0
