@@ -39,7 +39,9 @@ import {
   useEvent,
   validateEventInput,
   type EventFieldErrors,
+  type Event,
   type EventInput,
+  type TicketType,
 } from "../../../entities/event";
 import { toLocal, toUTC } from "../../../shared/lib/datetime";
 
@@ -54,8 +56,17 @@ interface BasicForm {
 }
 
 export function BasicInformation({ eventId }: { eventId: string }) {
-  const { form, update, fieldErrors, formError, mutation, notice, refreshWarning, submit } =
-    useBasicInformation(eventId);
+  const {
+    form,
+    update,
+    fieldErrors,
+    formError,
+    mutation,
+    notice,
+    refreshWarning,
+    submit,
+    publishBlockers,
+  } = useBasicInformation(eventId);
 
   return (
     <>
@@ -162,7 +173,7 @@ export function BasicInformation({ eventId }: { eventId: string }) {
               </FieldError>
             </div>
             <div className="pt-1">
-              <Button disabled={mutation.isPending}>イベントを保存</Button>
+              <SaveButton pending={mutation.isPending} blockers={publishBlockers} />
             </div>
           </form>
         </CardContent>
@@ -182,6 +193,64 @@ export function BasicInformation({ eventId }: { eventId: string }) {
   );
 }
 
+interface PublishBlocker {
+  id: number;
+  label: string;
+}
+
+/** 公開を選んでいるとき、受付期間が未設定の券種ごとに不足を返す。下書きなら何も返さない。 */
+function findPublishBlockers(
+  tickets: readonly TicketType[],
+  status: BasicForm["publicationStatus"],
+): PublishBlocker[] {
+  if (status !== "published") return [];
+  return tickets
+    .filter((ticket) => !ticket.registration_starts_at || !ticket.registration_ends_at)
+    .map((ticket) => ({ id: ticket.id, label: `「${ticket.name}」の受付開始・終了日時` }));
+}
+
+/** 削除できないイベントなら理由を返す。削除できるなら空文字。 */
+function eventDeleteBlocker(event: Event): string {
+  if (event.publication_status === "published") return deleteErrorMessage("event_published");
+  const hasRegistrations = event.ticket_types.some(
+    (ticket) => (ticket.registration_count ?? 0) > 0,
+  );
+  return hasRegistrations ? deleteErrorMessage("has_registrations") : "";
+}
+
+/** 公開に足りないものがあれば保存を押せなくし、不足をすべてボタンの下に出す。 */
+function SaveButton({
+  pending,
+  blockers,
+}: {
+  pending: boolean;
+  blockers: readonly PublishBlocker[];
+}) {
+  const blocked = !pending && blockers.length > 0;
+  return (
+    <div className="grid gap-2">
+      <Button
+        className="justify-self-start"
+        disabled={pending || blocked}
+        aria-busy={pending}
+        aria-describedby={blocked ? "event-publish-blockers" : undefined}
+      >
+        イベントを保存
+      </Button>
+      {blocked && (
+        <div id="event-publish-blockers" className="text-sm text-muted-foreground">
+          <p>公開するには、チケット設定で次を設定してください。</p>
+          <ul className="mt-1 list-disc pl-5">
+            {blockers.map((blocker) => (
+              <li key={blocker.id}>{blocker.label}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DeleteEvent({ eventId }: { eventId: string }) {
   const event = useEvent();
   const { getToken } = useAuth();
@@ -192,12 +261,7 @@ function DeleteEvent({ eventId }: { eventId: string }) {
     (total, ticket) => total + (ticket.registration_count ?? 0),
     0,
   );
-  const blocker =
-    event.publication_status === "published"
-      ? deleteErrorMessage("event_published")
-      : registrationCount > 0
-        ? deleteErrorMessage("has_registrations")
-        : "";
+  const blocker = eventDeleteBlocker(event);
   const mutation = useMutation({
     mutationFn: async () => Result.unwrap(await deleteEvent(getToken, event.id)),
     onSuccess: async () => {
@@ -227,7 +291,9 @@ function DeleteEvent({ eventId }: { eventId: string }) {
             <Button
               variant="destructive"
               className="justify-self-start"
-              disabled={mutation.isPending}
+              disabled={mutation.isPending || blocker !== ""}
+              aria-busy={mutation.isPending}
+              aria-describedby={blocker ? "event-delete-reason" : undefined}
             >
               イベントを削除
             </Button>
@@ -247,16 +313,10 @@ function DeleteEvent({ eventId }: { eventId: string }) {
               <dt className="text-muted-foreground">申込（取消済みを含む）</dt>
               <dd>{registrationCount} 件</dd>
             </dl>
-            {blocker && (
-              <Alert variant="destructive" role="note">
-                {blocker}
-              </Alert>
-            )}
             <AlertDialogFooter>
               <AlertDialogCancel>キャンセル</AlertDialogCancel>
               <AlertDialogAction
                 className="bg-destructive text-white hover:bg-destructive/90"
-                disabled={blocker !== ""}
                 onClick={() => mutation.mutate()}
               >
                 削除する
@@ -264,6 +324,11 @@ function DeleteEvent({ eventId }: { eventId: string }) {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+        {blocker && !mutation.isPending && (
+          <p id="event-delete-reason" className="text-sm text-muted-foreground">
+            {blocker}
+          </p>
+        )}
         {mutation.isError && <Alert variant="destructive">{mutation.error.message}</Alert>}
       </CardContent>
     </Card>
@@ -339,5 +404,16 @@ function useBasicInformation(eventId: string) {
     if (Object.keys(errors).length > 0) return;
     mutation.mutate(input);
   };
-  return { form, update, fieldErrors, formError, mutation, notice, refreshWarning, submit };
+  const publishBlockers = findPublishBlockers(event.ticket_types, form.publicationStatus);
+  return {
+    form,
+    update,
+    fieldErrors,
+    formError,
+    mutation,
+    notice,
+    refreshWarning,
+    submit,
+    publishBlockers,
+  };
 }

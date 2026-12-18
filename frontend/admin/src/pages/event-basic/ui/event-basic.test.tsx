@@ -130,6 +130,72 @@ describe("イベント基本情報のエラー表示", () => {
   });
 });
 
+describe("イベントの公開に足りないもの", () => {
+  const tickets = [
+    {
+      id: 1,
+      name: "一般",
+      capacity: 10,
+      reserved: 0,
+      registration_starts_at: "2027-04-01T00:00:00Z",
+      registration_ends_at: "2027-04-30T00:00:00Z",
+    },
+    {
+      id: 2,
+      name: "学生",
+      capacity: 10,
+      reserved: 0,
+      registration_starts_at: null,
+      registration_ends_at: null,
+    },
+    {
+      id: 3,
+      name: "招待",
+      capacity: 10,
+      reserved: 0,
+      registration_starts_at: "2027-04-01T00:00:00Z",
+      registration_ends_at: null,
+    },
+  ];
+  const publishable = {
+    ...event,
+    starts_at: "2027-05-01T01:00:00Z",
+    ends_at: "2027-05-01T09:00:00Z",
+    ticket_types: tickets,
+  };
+
+  it("公開を選ぶと、受付期間がない券種をすべて挙げて保存を押せなくする", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(publishable)),
+    );
+    await renderEventPage();
+    fireEvent.change(await screen.findByLabelText("公開状態"), { target: { value: "published" } });
+    const save = screen.getByRole("button", { name: "イベントを保存" });
+
+    expect(save.hasAttribute("disabled")).toBe(true);
+    const description = document.getElementById(save.getAttribute("aria-describedby") ?? "");
+    expect(
+      [...(description?.querySelectorAll("li") ?? [])].map((item) => item.textContent),
+    ).toEqual(["「学生」の受付開始・終了日時", "「招待」の受付開始・終了日時"]);
+  });
+
+  it("下書きなら受付期間がない券種があっても保存できる", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (input === "/api/events/42") return Response.json({});
+      return Response.json(publishable);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await renderEventPage();
+    const save = await screen.findByRole("button", { name: "イベントを保存" });
+
+    expect(save.hasAttribute("disabled")).toBe(false);
+    expect(save.getAttribute("aria-describedby")).toBeNull();
+    fireEvent.click(save);
+    expect((await screen.findByRole("status")).textContent).toContain("変更を保存しました。");
+  });
+});
+
 describe("イベントの削除", () => {
   it("確認ダイアログに対象・券種数・申込数を表示し、削除後に一覧へ戻る", async () => {
     const draft = {
@@ -166,16 +232,58 @@ describe("イベントの削除", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/events"));
   });
 
-  it("公開中のイベントは削除できない理由を表示する", async () => {
+  it.each([
+    [
+      "公開中のイベント",
+      { ...event, publication_status: "published" },
+      "公開中のイベントは削除できません。下書きに戻してから削除してください",
+    ],
+    [
+      "申込がある下書きのイベント",
+      {
+        ...event,
+        ticket_types: [
+          {
+            id: 1,
+            name: "一般",
+            capacity: 1,
+            reserved: 1,
+            registration_starts_at: null,
+            registration_ends_at: null,
+            registration_count: 1,
+          },
+        ],
+      },
+      "申込（取消済みを含む）があるため削除できません",
+    ],
+  ])("%sは削除ボタンを押せなくし、理由をボタンの下に出す", async (_, detail, reason) => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => Response.json({ ...event, publication_status: "published" })),
+      vi.fn(async () => Response.json(detail)),
+    );
+    await renderEventPage();
+    const button = await screen.findByRole("button", { name: "イベントを削除" });
+
+    expect(button.hasAttribute("disabled")).toBe(true);
+    const description = document.getElementById(button.getAttribute("aria-describedby") ?? "");
+    expect(description?.textContent).toBe(reason);
+  });
+
+  it("確認後にサーバーが競合で拒んだ理由を全体向けに出す", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "DELETE")
+          return Response.json({ error: "has_registrations" }, { status: 409 });
+        return Response.json(event);
+      }),
     );
     await renderEventPage();
     fireEvent.click(await screen.findByRole("button", { name: "イベントを削除" }));
-    expect((await screen.findByRole("alertdialog")).textContent).toContain(
-      "公開中のイベントは削除できません",
+    fireEvent.click(await screen.findByRole("button", { name: "削除する" }));
+
+    await waitFor(() =>
+      expect(formAlert()?.textContent).toBe("申込（取消済みを含む）があるため削除できません"),
     );
-    expect(screen.getByRole("button", { name: "削除する" }).hasAttribute("disabled")).toBe(true);
   });
 });

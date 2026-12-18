@@ -27,6 +27,7 @@ import { FieldError } from "@go-tickets/ui/components/field";
 import { Input } from "@go-tickets/ui/components/input";
 import { Label } from "@go-tickets/ui/components/label";
 import {
+  type Event,
   type TicketField,
   type TicketFieldErrors,
   type TicketType,
@@ -71,6 +72,14 @@ interface Change {
   path: string;
   method: "PUT" | "POST";
   body: TicketTypeInput;
+}
+
+/** 削除できない券種なら理由を返す。削除できるなら空文字。 */
+function ticketDeleteBlocker(event: Event, ticket: TicketType): string {
+  if ((ticket.registration_count ?? 0) > 0) return deleteErrorMessage("has_registrations");
+  if (event.publication_status === "published" && event.ticket_types.length === 1)
+    return deleteErrorMessage("last_ticket_of_published_event");
+  return "";
 }
 
 function toInput(value: TicketForm): TicketTypeInput {
@@ -206,13 +215,6 @@ function useTicketSettings(eventId: string) {
       await refreshEvent();
     },
   });
-  const deleteBlocker = (ticket: TicketType) => {
-    if ((ticket.registration_count ?? 0) > 0) return deleteErrorMessage("has_registrations");
-    if (event.publication_status === "published" && event.ticket_types.length === 1) {
-      return deleteErrorMessage("last_ticket_of_published_event");
-    }
-    return "";
-  };
   const removeTicket = (id: number) => {
     setNotice("");
     setRefreshWarning("");
@@ -277,7 +279,7 @@ function useTicketSettings(eventId: string) {
       update: updateTicket,
       save: saveTicket,
       remove: removeTicket,
-      deleteBlocker,
+      deleteBlocker: (ticket: TicketType) => ticketDeleteBlocker(event, ticket),
       errorsOf: (key: FormKey) => errors[key] ?? noErrors,
     },
     newTicket: {
@@ -394,6 +396,11 @@ function TicketEditor({
                 onConfirm={onDelete}
               />
             </div>
+            {deleteBlocker && !busy && (
+              <p id={`ticket-delete-reason-${ticket.id}`} className="text-sm text-muted-foreground">
+                {deleteBlocker}
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -421,7 +428,14 @@ function DeleteTicketType({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button type="button" variant="outline" className="text-destructive" disabled={busy}>
+        <Button
+          type="button"
+          variant="outline"
+          className="text-destructive"
+          disabled={busy || blocker !== ""}
+          aria-busy={busy}
+          aria-describedby={blocker ? `ticket-delete-reason-${ticket.id}` : undefined}
+        >
           削除
         </Button>
       </AlertDialogTrigger>
@@ -436,16 +450,10 @@ function DeleteTicketType({
           <dt className="text-muted-foreground">申込（取消済みを含む）</dt>
           <dd>{ticket.registration_count ?? 0} 件</dd>
         </dl>
-        {blocker && (
-          <Alert variant="destructive" role="note">
-            {blocker}
-          </Alert>
-        )}
         <AlertDialogFooter>
           <AlertDialogCancel>キャンセル</AlertDialogCancel>
           <AlertDialogAction
             className="bg-destructive text-white hover:bg-destructive/90"
-            disabled={blocker !== ""}
             onClick={onConfirm}
           >
             削除する
