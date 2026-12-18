@@ -1,0 +1,7 @@
+version: "2"
+
+# 整形の崩れも lint で落とす。golangci-lint run は有効にした formatters の差分を問題として報告する。
+# 直すときは mise run format-backend（golangci-lint fmt）。
+formatters:
+  enable:
+    - gofmt

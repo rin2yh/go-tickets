@@ -21,6 +21,7 @@ Publicは8787、Adminは8788で起動する。ローカルD1は両Workerで共�
 ```sh
 mise run test
 mise run check
+mise run format-backend
 mise run build
 mise run dry
 ```

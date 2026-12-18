@@ -4,6 +4,10 @@ set -eu
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 
+# 整形の崩れなどは数秒で分かるので、E2E の前に落とす。
+echo "==> Linting Go code"
+mise run lint-go
+
 echo "==> Preparing isolated local D1 for E2E"
 if ! rg -q '^CLERK_SECRET_KEY=.+$' .dev.vars; then
   echo "Set CLERK_SECRET_KEY in .dev.vars to run the CI-equivalent E2E suite." >&2
