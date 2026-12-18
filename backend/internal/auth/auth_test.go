@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-jose/go-jose/v3"
+	"github.com/go-jose/go-jose/v4"
 	"github.com/rin2yh/go-tickets/internal/test/store"
 	httpx "github.com/rin2yh/go-tickets/x/http"
 	"github.com/rin2yh/go-tickets/x/test"

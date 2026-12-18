@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/clerk/clerk-sdk-go/v2 v2.12.0
-	github.com/go-jose/go-jose/v3 v3.0.5
+	github.com/go-jose/go-jose/v4 v4.1.6
 	github.com/stephenafamo/bob v0.51.0
 	github.com/syumai/workers-go v0.36.0
 	golang.org/x/tools v0.54.0
@@ -23,7 +23,6 @@ require (
 	github.com/fatih/color v1.13.0 // indirect
 	github.com/fe3dback/go-arch-lint v1.19.3 // indirect
 	github.com/fe3dback/go-yaml v1.14.0 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 // indirect
 	github.com/golang/groupcache v0.0.0-20210331224755-41bb18bfe9da // indirect
