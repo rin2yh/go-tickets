@@ -163,8 +163,8 @@ func (h *Handler) CreateTicketType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(input.Name)
-	if !validName(name) || input.Capacity < 0 || !validTimestamp(input.RegistrationStartsAt) || !validTimestamp(input.RegistrationEndsAt) || invalidRange(input.RegistrationStartsAt, input.RegistrationEndsAt) {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid_ticket_type")
+	if code := ticketTypeInputError(name, input.Capacity, input.RegistrationStartsAt, input.RegistrationEndsAt); code != "" {
+		httpx.WriteError(w, http.StatusBadRequest, code)
 		return
 	}
 	id, err := h.commands.CreateTicketType(r.Context(), eventID, TicketTypeInput{Name: name, Capacity: input.Capacity, RegistrationStartsAt: input.RegistrationStartsAt, RegistrationEndsAt: input.RegistrationEndsAt})
@@ -190,8 +190,8 @@ func (h *Handler) UpdateTicketType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(input.Name)
-	if !validName(name) || input.Capacity < 0 || !validTimestamp(input.RegistrationStartsAt) || !validTimestamp(input.RegistrationEndsAt) || invalidRange(input.RegistrationStartsAt, input.RegistrationEndsAt) {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid_ticket_type")
+	if code := ticketTypeInputError(name, input.Capacity, input.RegistrationStartsAt, input.RegistrationEndsAt); code != "" {
+		httpx.WriteError(w, http.StatusBadRequest, code)
 		return
 	}
 	writeAdminMutationResult(w, h.commands.UpdateTicketType(r.Context(), id, TicketTypeInput{Name: name, Capacity: input.Capacity, RegistrationStartsAt: input.RegistrationStartsAt, RegistrationEndsAt: input.RegistrationEndsAt}))
@@ -230,6 +230,22 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 		return false
 	}
 	return true
+}
+
+// ticketTypeInputError は、誤った項目が分かるエラーコードを返す。入力が正しければ空文字を返す。
+func ticketTypeInputError(name string, capacity int64, start, end *string) string {
+	switch {
+	case !validName(name):
+		return "invalid_ticket_name"
+	case capacity < 0:
+		return "invalid_capacity"
+	case !validTimestamp(start) || !validTimestamp(end):
+		return "invalid_registration_datetime"
+	case invalidRange(start, end):
+		return "invalid_registration_period"
+	default:
+		return ""
+	}
 }
 
 func validName(name string) bool { return name != "" && len(name) <= 200 }

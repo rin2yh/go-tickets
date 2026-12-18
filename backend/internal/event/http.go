@@ -161,8 +161,11 @@ func (b eventBody) input() (EventInput, string) {
 	if status != "draft" && status != "published" {
 		return EventInput{}, "invalid_publication_status"
 	}
-	if !validTimestamp(b.StartsAt) || !validTimestamp(b.EndsAt) {
-		return EventInput{}, "invalid_datetime"
+	if !validTimestamp(b.StartsAt) {
+		return EventInput{}, "invalid_starts_at"
+	}
+	if !validTimestamp(b.EndsAt) {
+		return EventInput{}, "invalid_ends_at"
 	}
 	if b.StartsAt != nil && b.EndsAt != nil && !before(*b.StartsAt, *b.EndsAt) {
 		return EventInput{}, "invalid_event_period"
