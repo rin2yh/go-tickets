@@ -231,4 +231,61 @@ describe("受付用QR", () => {
     expect(screen.queryByText("tok-1")).toBeNull();
     expect(checkInRequests).toEqual([7, 7]);
   });
+
+  it("受付済みの申込はキャンセルボタンを無効にし、理由を示す", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json([
+          {
+            ticket_type_id: 7,
+            event_name: "Event",
+            ticket_name: "General",
+            status: "active",
+            checked_in_at: "2026-12-18 10:00:00",
+          },
+        ]),
+      ),
+    );
+
+    renderList();
+
+    const cancel = await screen.findByRole("button", { name: "キャンセル" });
+    expect(cancel.hasAttribute("disabled")).toBe(true);
+    const describedBy = cancel.getAttribute("aria-describedby");
+    expect(describedBy && document.getElementById(describedBy)?.textContent).toBe(
+      "受付済みのためキャンセルできません",
+    );
+  });
+
+  it("キャンセルの競合で返ったエラーは一覧全体に向けて示す", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (input === "/api/registrations" && !init?.method)
+          return Response.json([
+            {
+              ticket_type_id: 7,
+              event_name: "Event",
+              ticket_name: "General",
+              status: "active",
+              checked_in_at: null,
+            },
+          ]);
+        if (input === "/api/registrations/cancel")
+          return Response.json({ error: "checked_in" }, { status: 409 });
+        throw new Error(`Unexpected request: ${input}`);
+      }),
+    );
+
+    renderList();
+
+    const cancel = await screen.findByRole("button", { name: "キャンセル" });
+    expect(cancel.getAttribute("aria-describedby")).toBeNull();
+    fireEvent.click(cancel);
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "受付済みのためキャンセルできません。",
+    );
+  });
 });

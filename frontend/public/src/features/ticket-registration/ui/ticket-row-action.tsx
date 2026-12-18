@@ -1,6 +1,6 @@
 import { SignInButton, useAuth } from "@clerk/react";
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { Badge } from "@go-tickets/ui/components/badge";
 import { Button } from "@go-tickets/ui/components/button";
 import type { PublicTicketType } from "../../../entities/event";
@@ -9,6 +9,9 @@ import { useAuthProviderStatus } from "../../../shared/lib/auth";
 import { registrationsQueryOptions, useRegistrationMutation } from "../model/registration-query";
 import {
   availabilityStatus,
+  cancelBlockReason,
+  type ParticipantNameState,
+  registerBlockReason,
   ticketStatus,
   useCurrentTime,
   type TicketStatus,
@@ -29,47 +32,62 @@ interface TicketRowActionProps {
 }
 
 // 券種行のうち、受付状態バッジ・申込操作・操作結果を担う。行の配置は呼び出し側が決める。
+// 押せないボタンは消さずに disabled にし、理由の文を常に添える（読込中・処理中は除く）。
 export function TicketRowAction(props: TicketRowActionProps) {
   const authStatus = useAuthProviderStatus();
   const now = useCurrentTime();
+  const reasonId = useId();
   if (authStatus === "ready") return <ClerkTicketRowAction {...props} now={now} />;
 
   const status = availabilityStatus(props.ticket, props.eventEndsAt, now);
+  if (authStatus === "loading" || now === null)
+    return props.children({
+      status: <TicketStatusBadge status={status} />,
+      action: <RegisterButton ticketName={props.ticket.name} busy />,
+      feedback: null,
+    });
+  // 認証基盤を読めないときは、受付中なら操作を出さない（押しても申し込めないため）。
+  const reason = signedOutReason(props, now);
   return props.children({
     status: <TicketStatusBadge status={status} />,
-    action:
-      authStatus === "loading" && status === "受付中" ? (
-        <RegisterButton ticketName={props.ticket.name} disabled />
-      ) : null,
-    feedback: null,
+    action: reason ? (
+      <RegisterButton ticketName={props.ticket.name} reasonId={reasonId} disabled />
+    ) : null,
+    feedback: <BlockReason id={reasonId} reason={reason} />,
   });
+}
+
+function signedOutReason({ ticket, eventEndsAt }: TicketRowActionProps, now: number) {
+  return registerBlockReason({ ticket, eventEndsAt, now, participantName: "ready" });
 }
 
 function ClerkTicketRowAction(props: TicketRowActionProps & { now: number | null }) {
   const { isLoaded, isSignedIn, userId } = useAuth();
+  const reasonId = useId();
   if (isLoaded && isSignedIn && userId)
     return <SignedInTicketRowAction {...props} userId={userId} />;
 
   const status = availabilityStatus(props.ticket, props.eventEndsAt, props.now);
-  if (status !== "受付中")
+  if (!isLoaded || props.now === null)
     return props.children({
       status: <TicketStatusBadge status={status} />,
-      action: null,
+      action: <RegisterButton ticketName={props.ticket.name} busy />,
       feedback: null,
     });
 
+  const reason = signedOutReason(props, props.now);
   return props.children({
     status: <TicketStatusBadge status={status} />,
-    action: isLoaded ? (
+    action: reason ? (
+      <RegisterButton ticketName={props.ticket.name} reasonId={reasonId} disabled />
+    ) : (
       <SignInButton mode="modal">
         <Button size="sm" aria-label={`${props.ticket.name}をログインして申し込む`}>
           ログインして申し込む
         </Button>
       </SignInButton>
-    ) : (
-      <RegisterButton ticketName={props.ticket.name} disabled />
     ),
-    feedback: null,
+    feedback: <BlockReason id={reasonId} reason={reason} />,
   });
 }
 
@@ -82,6 +100,7 @@ function SignedInTicketRowAction({
   userId,
 }: TicketRowActionProps & { now: number | null; userId: string }) {
   const { getToken } = useAuth();
+  const reasonId = useId();
   const registrationsQuery = useQuery(registrationsQueryOptions(userId, getToken));
   const nameState = participantNameState(useQuery(participantNameQueryOptions(userId, getToken)));
   const { registrationMutation, retryMutation, run } = useRegistrationMutation({
@@ -89,24 +108,31 @@ function SignedInTicketRowAction({
     getToken,
     eventId,
   });
-  const status = ticketStatus(ticket, eventEndsAt, now, registrationsQuery.data ?? []);
-  const busy = registrationMutation.isPending || !registrationsQuery.isSuccess;
+  const registrations = registrationsQuery.data ?? [];
+  const registration = registrations.find((item) => item.ticket_type_id === ticket.id);
+  const status = ticketStatus(ticket, eventEndsAt, now, registrations);
+  const busy = registrationMutation.isPending || registrationsQuery.isPending || now === null;
+  const reason = busy
+    ? null
+    : signedInReason({ ticket, eventEndsAt, now, registration, participantName: nameState });
 
   return children({
     status: <TicketStatusBadge status={status} />,
     action: (
       <SignedInAction
-        status={status}
+        active={registration?.status === "active"}
         ticketName={ticket.name}
         busy={busy}
-        canRegister={nameState === "ready"}
+        reasonId={reason ? reasonId : undefined}
+        // 参加者名の取得中や申込履歴の取得失敗は、理由の文を出さずに押せなくする。
+        unavailable={nameState === "pending" || registrationsQuery.isError}
         onRegister={() => run("register", ticket.id)}
         onCancel={() => run("cancel", ticket.id)}
       />
     ),
     feedback: (
       <>
-        {status === "受付中" && <ParticipantNameNotice state={nameState} />}
+        <BlockReason id={reasonId} reason={reason} />
         <RegistrationFeedback
           queryError={registrationsQuery.error}
           actionError={registrationMutation.error}
@@ -119,42 +145,53 @@ function SignedInTicketRowAction({
   });
 }
 
+type RegisterBlockInput = Parameters<typeof registerBlockReason>[0];
+
+// 申込済みならキャンセルを、それ以外は申込を押せない理由を返す。時刻未確定なら判定しない。
+function signedInReason(input: Omit<RegisterBlockInput, "now"> & { now: number | null }) {
+  if (input.registration?.status === "active") return cancelBlockReason(input.registration);
+  if (input.now === null) return null;
+  return registerBlockReason({ ...input, now: input.now });
+}
+
+// 申込済みならキャンセル、それ以外は申込のボタン。reasonId があれば理由があるので押せない。
 function SignedInAction({
-  status,
+  active,
   ticketName,
   busy,
-  canRegister,
+  reasonId,
+  unavailable,
   onRegister,
   onCancel,
 }: {
-  status: TicketStatus;
+  active: boolean;
   ticketName: string;
   busy: boolean;
-  canRegister: boolean;
+  reasonId: string | undefined;
+  unavailable: boolean;
   onRegister: () => void;
   onCancel: () => void;
 }) {
-  if (status === "申込済み")
+  if (active)
     return (
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={busy}
-        aria-label={`${ticketName}の申込をキャンセル`}
+      <CancelButton
+        ticketName={ticketName}
+        busy={busy}
+        disabled={Boolean(reasonId)}
+        reasonId={reasonId}
         onClick={onCancel}
-      >
-        キャンセル
-      </Button>
+      />
     );
-  if (status === "キャンセル済み")
-    return <span className="text-xs text-muted-foreground">再申込はできません</span>;
-  if (status !== "受付中") return null;
   return (
-    <RegisterButton ticketName={ticketName} disabled={busy || !canRegister} onClick={onRegister} />
+    <RegisterButton
+      ticketName={ticketName}
+      busy={busy}
+      disabled={Boolean(reasonId) || unavailable}
+      reasonId={reasonId}
+      onClick={onRegister}
+    />
   );
 }
-
-type ParticipantNameState = "pending" | "error" | "missing" | "ready";
 
 // 参加者名が未設定だと申込 API は participant_name_required を返すため、申込前に確かめる。
 function participantNameState(query: UseQueryResult<string>): ParticipantNameState {
@@ -163,34 +200,66 @@ function participantNameState(query: UseQueryResult<string>): ParticipantNameSta
   return query.data ? "ready" : "missing";
 }
 
-// 取得エラーと未設定を区別し、参加者名の設定欄（ページ下部の ClerkIsland）へ案内する。
-const participantNameNotices: Record<ParticipantNameState, string | null> = {
-  pending: null,
-  ready: null,
-  missing:
-    "申し込むには参加者名の設定が必要です。ページ下部の「参加者名を設定」から登録してください。",
-  error:
-    "参加者情報を取得できないため申し込めません。ページ下部の「もう一度試す」から再取得してください。",
-};
-
-function ParticipantNameNotice({ state }: { state: ParticipantNameState }) {
-  const notice = participantNameNotices[state];
-  if (!notice) return null;
-  return <p className="mt-3 mb-0 text-sm text-muted-foreground">{notice}</p>;
+function BlockReason({ id, reason }: { id: string; reason: string | null }) {
+  if (!reason) return null;
+  return (
+    <p id={id} className="mt-3 mb-0 text-sm text-muted-foreground">
+      {reason}
+    </p>
+  );
 }
 
 function RegisterButton({
   ticketName,
-  disabled,
+  busy = false,
+  disabled = false,
+  reasonId,
   onClick,
 }: {
   ticketName: string;
-  disabled: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+  reasonId?: string;
   onClick?: () => void;
 }) {
   return (
-    <Button size="sm" disabled={disabled} aria-label={`${ticketName}を申し込む`} onClick={onClick}>
-      申し込む
+    <Button
+      size="sm"
+      disabled={busy || disabled}
+      aria-busy={busy || undefined}
+      aria-describedby={reasonId}
+      aria-label={`${ticketName}を申し込む`}
+      onClick={onClick}
+    >
+      {busy ? "処理中…" : "申し込む"}
+    </Button>
+  );
+}
+
+function CancelButton({
+  ticketName,
+  busy,
+  disabled,
+  reasonId,
+  onClick,
+}: {
+  ticketName: string;
+  busy: boolean;
+  disabled: boolean;
+  reasonId?: string;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={busy || disabled}
+      aria-busy={busy || undefined}
+      aria-describedby={reasonId}
+      aria-label={`${ticketName}の申込をキャンセル`}
+      onClick={onClick}
+    >
+      {busy ? "処理中…" : "キャンセル"}
     </Button>
   );
 }

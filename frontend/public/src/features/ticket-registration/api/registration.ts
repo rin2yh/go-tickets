@@ -7,6 +7,8 @@ export interface MyRegistration {
   event_name: string;
   ticket_name: string;
   status: "active" | "cancelled";
+  // 受付済みの時刻。未受付は null。
+  checked_in_at: string | null;
 }
 
 export function loadRegistrations(getToken: TokenGetter) {

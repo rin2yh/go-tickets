@@ -101,8 +101,13 @@ test("participant shows a check-in QR and staff checks them in on Admin", async 
   await test.step("A checked-in registration cannot be cancelled on Public", async () => {
     await page.reload();
     await expectSignedIn(page);
-    await myTickets.cancelButton(eventName, checkInTicket).click();
-    await expect(page.getByText("受付済みのためキャンセルできません。")).toBeVisible();
+    // 押してから断るのではなく、最初から押せず、理由がボタンに結ばれて見えている。
+    const cancel = myTickets.cancelButton(eventName, checkInTicket);
+    await expect(cancel).toBeDisabled();
+    await expect(cancel).toHaveAccessibleDescription("受付済みのためキャンセルできません");
+    await expect(
+      page.getByText("受付済みのためキャンセルできません", { exact: true }),
+    ).toBeVisible();
     await expect(myTickets.registration(eventName, checkInTicket, "active")).toBeVisible();
   });
 });

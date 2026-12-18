@@ -71,7 +71,10 @@ test("participant uses tickets across authenticated page transitions", async ({ 
     await page.goBack();
     await expect(eventDetail.heading(eventName)).toBeVisible();
     await expect(eventDetail.status(ticketName, "キャンセル済み")).toBeVisible();
-    await expect(eventDetail.ticketRow(ticketName).getByText("再申込はできません")).toBeVisible();
+    await expect(eventDetail.registerButton(ticketName)).toBeDisabled();
+    await expect(eventDetail.registerButton(ticketName)).toHaveAccessibleDescription(
+      "キャンセル済みのため再申込はできません",
+    );
     await page.goForward();
   });
 
