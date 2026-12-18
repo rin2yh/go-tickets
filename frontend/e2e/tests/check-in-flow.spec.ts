@@ -1,10 +1,31 @@
 import { clerk } from "@clerk/testing/playwright";
 import { expect } from "@playwright/test";
+import { afterApiResponses, type ApiCall } from "../fixtures/api-response";
 import { e2eUserEmail, expectSignedIn, test } from "../fixtures/clerk-fixtures";
 import { AdminCheckInPage } from "../pages/admin-check-in-page";
 import { EventDetailPage } from "../pages/event-detail-page";
 import { EventListPage } from "../pages/event-list-page";
 import { MyTicketsPage } from "../pages/my-tickets-page";
+
+// 操作ごとに、画面が結果を出す前に終わる API の往復。
+const saveProfile: ApiCall[] = [{ method: "PUT", path: /^\/api\/profile$/ }];
+// 申込・キャンセルのあと、画面は自分の申込（とイベントの残席）を取り直してから結果を出す。
+const register: ApiCall[] = [
+  { method: "POST", path: /^\/api\/registrations$/ },
+  { method: "GET", path: /^\/api\/registrations$/ },
+  { method: "GET", path: /^\/api\/events\/\d+$/ },
+];
+const cancelRegistration: ApiCall[] = [
+  { method: "POST", path: /^\/api\/registrations\/cancel$/ },
+  { method: "GET", path: /^\/api\/registrations$/ },
+];
+// Admin の照会と受付の確定。
+const resolveCheckInToken: ApiCall[] = [
+  { method: "POST", path: /^\/api\/admin\/events\/\d+\/check-in-tokens\/resolve$/ },
+];
+const confirmCheckIn: ApiCall[] = [
+  { method: "PUT", path: /^\/api\/admin\/events\/\d+\/registrations\/\d+\/check-in$/ },
+];
 
 // カメラ読み取りは vitest で確かめ、E2E では QR の下の手入力用コードを Admin に入力する。
 test("participant shows a check-in QR and staff checks them in on Admin", async ({
@@ -32,11 +53,13 @@ test("participant shows a check-in QR and staff checks them in on Admin", async 
     const main = page.getByRole("main");
     await main.getByRole("button", { name: "参加者名を変更" }).click();
     await main.getByLabel("参加者名").fill(participantName);
-    await main.getByRole("button", { name: "保存して続ける" }).click();
+    await afterApiResponses(page, saveProfile, () =>
+      main.getByRole("button", { name: "保存して続ける" }).click(),
+    );
     await expect(main.getByText(participantName)).toBeVisible();
 
     for (const ticketName of [checkInTicket, cancelTicket]) {
-      await eventDetail.registerButton(ticketName).click();
+      await afterApiResponses(page, register, () => eventDetail.registerButton(ticketName).click());
       await expect(eventDetail.status(ticketName, "申込済み")).toBeVisible();
     }
   });
@@ -58,7 +81,9 @@ test("participant shows a check-in QR and staff checks them in on Admin", async 
   await test.step("Cancelling a registration hides its QR", async () => {
     await myTickets.showQrButton(eventName, cancelTicket).click();
     await expect(myTickets.qrCode(eventName, cancelTicket)).toBeVisible();
-    await myTickets.cancelButton(eventName, cancelTicket).click();
+    await afterApiResponses(page, cancelRegistration, () =>
+      myTickets.cancelButton(eventName, cancelTicket).click(),
+    );
     await expect(myTickets.registration(eventName, cancelTicket, "cancelled")).toBeVisible();
     await expect(myTickets.qrCode(eventName, cancelTicket)).toHaveCount(0);
     await expect(myTickets.showQrButton(eventName, cancelTicket)).toHaveCount(0);
@@ -75,7 +100,9 @@ test("participant shows a check-in QR and staff checks them in on Admin", async 
 
     await checkIn.qrModeButton.click();
     // エラー文言は Alert に文字を直接入れて表示するため、1文字ずつ折り返して縦書きにならないことも確かめる。
-    await checkIn.lookUp("not-a-registered-check-in-code");
+    await afterApiResponses(adminPage, resolveCheckInToken, () =>
+      checkIn.lookUp("not-a-registered-check-in-code"),
+    );
     const notFound = adminPage
       .getByRole("alert")
       .filter({ hasText: "QRコードが見つかりません。内容を確かめて読み取り直してください" });
@@ -85,14 +112,16 @@ test("participant shows a check-in QR and staff checks them in on Admin", async 
     // text-sm の行の高さ 20px の 3 行分。縦書きになると文字数ぶんの高さになる。
     expect(notFoundBox?.height).toBeLessThan(60);
 
-    await checkIn.lookUp(manualCode);
+    await afterApiResponses(adminPage, resolveCheckInToken, () => checkIn.lookUp(manualCode));
     await expect(checkIn.confirmPanel.getByText(participantName)).toBeVisible();
     await expect(checkIn.confirmPanel.getByText(checkInTicket)).toBeVisible();
-    await checkIn.confirmPanel.getByRole("button", { name: "受付を確定" }).click();
+    await afterApiResponses(adminPage, confirmCheckIn, () =>
+      checkIn.confirmPanel.getByRole("button", { name: "受付を確定" }).click(),
+    );
     await expect(checkIn.confirmPanel.getByRole("status")).toContainText("受付しました");
 
     await checkIn.confirmPanel.getByRole("button", { name: "次を読み取る" }).click();
-    await checkIn.lookUp(manualCode);
+    await afterApiResponses(adminPage, resolveCheckInToken, () => checkIn.lookUp(manualCode));
     await expect(checkIn.confirmPanel.getByText(/^受付済み（/)).toBeVisible();
     await expect(checkIn.confirmPanel.getByRole("button", { name: "受付を確定" })).toHaveCount(0);
     await adminPage.close();

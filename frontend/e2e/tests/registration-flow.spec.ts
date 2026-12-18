@@ -1,9 +1,24 @@
 import { clerk } from "@clerk/testing/playwright";
 import { expect } from "@playwright/test";
+import { afterApiResponses, type ApiCall } from "../fixtures/api-response";
 import { e2eUserEmail, expectSignedIn, test } from "../fixtures/clerk-fixtures";
 import { EventDetailPage } from "../pages/event-detail-page";
 import { EventListPage } from "../pages/event-list-page";
 import { MyTicketsPage } from "../pages/my-tickets-page";
+
+// 操作ごとに、画面が結果を出す前に終わる API の往復。
+const saveProfile: ApiCall[] = [{ method: "PUT", path: /^\/api\/profile$/ }];
+// 申込・キャンセルのあと、画面は自分の申込（とイベントの残席）を取り直してから結果を出す。
+const register: ApiCall[] = [
+  { method: "POST", path: /^\/api\/registrations$/ },
+  { method: "GET", path: /^\/api\/registrations$/ },
+  { method: "GET", path: /^\/api\/events\/\d+$/ },
+];
+const cancelRegistration: ApiCall[] = [
+  { method: "POST", path: /^\/api\/registrations\/cancel$/ },
+  { method: "GET", path: /^\/api\/registrations$/ },
+];
+const loadRegistrations: ApiCall[] = [{ method: "GET", path: /^\/api\/registrations$/ }];
 
 test("participant uses tickets across authenticated page transitions", async ({ page }) => {
   test.setTimeout(60_000);
@@ -51,21 +66,25 @@ test("participant uses tickets across authenticated page transitions", async ({ 
     const updatedName = `Updated E2E Participant ${Date.now()}`;
     await main.getByRole("button", { name: "参加者名を変更" }).click();
     await main.getByLabel("参加者名").fill(updatedName);
-    await main.getByRole("button", { name: "保存して続ける" }).click();
+    await afterApiResponses(page, saveProfile, () =>
+      main.getByRole("button", { name: "保存して続ける" }).click(),
+    );
     await expect(main.getByText(updatedName)).toBeVisible();
   });
 
   await test.step("Register and cancel a ticket", async () => {
-    await eventDetail.registerButton(ticketName).click();
+    await afterApiResponses(page, register, () => eventDetail.registerButton(ticketName).click());
     await expect(eventDetail.ticketRow(ticketName).getByText("申し込みました")).toBeVisible();
     await expect(eventDetail.status(ticketName, "申込済み")).toBeVisible();
     await expect(eventDetail.cancelButton(ticketName)).toBeEnabled();
     await expect(eventDetail.registerButton(ticketName)).toHaveCount(0);
 
-    await myTickets.goto();
+    await afterApiResponses(page, loadRegistrations, () => myTickets.goto());
     await expectSignedIn(page);
     await expect(myTickets.registration(eventName, ticketName, "active")).toBeVisible();
-    await myTickets.cancelButton(eventName, ticketName).click();
+    await afterApiResponses(page, cancelRegistration, () =>
+      myTickets.cancelButton(eventName, ticketName).click(),
+    );
     await expect(myTickets.registration(eventName, ticketName, "cancelled")).toBeVisible();
 
     await page.goBack();
