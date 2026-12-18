@@ -71,3 +71,9 @@ description = "Run mutation testing (gomu) only on backend files changed from th
 dir = "backend"
 # 差分の基準は BASE_SHA（無ければ origin/main との分岐点）。閾値では落とさない。
 run = 'go tool gomu run .. --base-sha "${BASE_SHA:-$(git merge-base origin/main HEAD)}" --output ${GOMU_OUTPUT:-console} --fail-on-gate=false'
+
+[format-backend]
+description = "Format backend Go code (gofmt, via golangci-lint fmt)"
+dir = "backend"
+# 崩れの検出は lint-go（golangci-lint run）が .golangci.yml の formatters で行う。こちらは直す。
+run = "golangci-lint fmt ./..."

@@ -59,6 +59,12 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 | `internal/auth` | `isPublicRead` | `/api/events/` の前置きの判定を false・前置きを `""`・ブロックを空に（3 件） | 路は必ず `/` で始まり、前置きを外さない segment には `/` が残るので、続く `!strings.Contains(segment, "/")` で false になる（重ねた検査） |
 | `internal/auth` | `isPublicRead` | segment の空の判定 `!= ""` を `> ""` に（conditional_binary） | 文字列は `""` でなければ `""` より大きいので、判定が変わらない |
 | `internal/auth` | `Authenticated` | 利用者 ID の空の判定 `== ""` を `<= ""` に（conditional_binary） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
+| `internal/profile` | `Store.Name` | `len(user.PublicMetadata) > 0` の `>` → `!=` | 長さは負にならないので同じ結果 |
+| `internal/profile` | `Store.Name` | `metadata == nil` の分岐の削除・`metadata = map[string]any{}` の削除 | nil の map から読むと空を返すので、名前は同じく空になる |
+| `internal/profile` | `Store.Name` | `name != ""` → `name > ""`、`name == ""` → `<`・`<=` | 文字列で `< ""` は成り立たないので同じ結果 |
+| `internal/profile` | `Store.Name`・`Store.Save` | `json.Marshal(map[string]string…)` の `err != nil` の分岐（条件の置き換え・削除・`return err` → `return nil`・`""` の置き換え） | 文字列の map の Marshal は失敗しないので到達しない |
+| `internal/profile` | `Handler.Save` | 入力の `json:"name"` タグの削除 | タグが無くても大文字小文字を区別せずフィールド名で一致するので、同じ入力を受ける |
+| `internal/profile` | `Handler.Save` | `name == ""` → `name <= ""` | 文字列で `< ""` は成り立たないので同じ結果 |
 | `internal/event` | `SQLCommand.CreateEvent`・`UpdateEvent` | 公開状態の空の判定 `== ""` を `<= ""` に（conditional_binary、2 件） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
 | `internal/event` | `SQLCommand.UpdateEvent`・`DeleteEvent` | `RowsAffected` のエラーの判定を false・ブロックを空・エラーを nil に（6 件） | SQLite の driver は `RowsAffected` でエラーを返さない |
 | `internal/event` | `SQLCommand.UpdateEvent`・`DeleteEvent` | 更新・削除した行数の判定 `== 0` を `<= 0` に（conditional_binary、2 件） | 行数は負にならないので、判定が変わらない |
