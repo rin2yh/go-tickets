@@ -19,7 +19,8 @@ catalog:
   jsdom: ^31.0.0
   react: 19.3.1
   react-dom: 19.3.1
-  # Keep TypeScript separate: Astro check does not support TypeScript 7 yet.
+  # Keep TypeScript out of the catalog: public pins TypeScript 6 for Astro check (no TypeScript 7 support yet)
+  # and checks .ts/.tsx with TypeScript 7 under the "typescript-7" alias. See .claude/rules/typescript.md.
   vite: 8.4.2
   vitest: 5.1.2
   "@vitest/coverage-v8": 5.1.2
