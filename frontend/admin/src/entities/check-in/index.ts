@@ -1,7 +1,15 @@
-export type { Attendee, CheckInAction, CheckInPage, CheckInState } from "./model/check-in";
+export type {
+  Attendee,
+  CheckInAction,
+  CheckInMethod,
+  CheckInPage,
+  CheckInState,
+  ResolvedCheckInToken,
+} from "./model/check-in";
 export {
   CHECK_IN_PAGE_SIZE,
   buildCheckInsQueryOptions,
   checkInsQueryKey,
+  resolveCheckInToken,
   updateCheckIn,
 } from "./api/check-in";

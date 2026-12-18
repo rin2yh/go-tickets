@@ -18,7 +18,8 @@ import {
   checkInsQueryKey,
   updateCheckIn,
 } from "../../../entities/check-in";
-import { formatJST } from "../../../shared/lib/datetime";
+import { formatCheckedInAt } from "./checked-in-at";
+import { QrCheckIn } from "./qr-check-in";
 
 export interface CheckInSearchChange {
   event?: string;
@@ -97,7 +98,51 @@ function EventPicker({ eventId, onChange }: { eventId: string; onChange: (id: st
   );
 }
 
-function CheckInBoard({ eventId, q, page, onSearchChange }: CheckInProps) {
+type CheckInMode = "search" | "qr";
+
+function CheckInBoard(props: CheckInProps) {
+  const [mode, setMode] = useState<CheckInMode>("search");
+  return (
+    <div className="space-y-5">
+      <ModeSwitch mode={mode} onChange={setMode} />
+      {mode === "qr" ? (
+        <QrCheckIn eventId={props.eventId} onSwitchToSearch={() => setMode("search")} />
+      ) : (
+        <SearchCheckIn {...props} />
+      )}
+    </div>
+  );
+}
+
+function ModeSwitch({
+  mode,
+  onChange,
+}: {
+  mode: CheckInMode;
+  onChange: (mode: CheckInMode) => void;
+}) {
+  const modes: [CheckInMode, string][] = [
+    ["search", "名前で検索"],
+    ["qr", "QRで受付"],
+  ];
+  return (
+    <div role="group" aria-label="受付方法" className="flex gap-2">
+      {modes.map(([value, label]) => (
+        <Button
+          key={value}
+          variant={mode === value ? "default" : "outline"}
+          className="h-11"
+          aria-pressed={mode === value}
+          onClick={() => onChange(value)}
+        >
+          {label}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function SearchCheckIn({ eventId, q, page, onSearchChange }: CheckInProps) {
   const { getToken } = useAuth();
   const checkIns = useQuery({
     ...buildCheckInsQueryOptions(eventId, q, page, getToken),
@@ -234,11 +279,6 @@ function CheckInStatus({ checkedInAt }: { checkedInAt: string | null }) {
       <span>{formatCheckedInAt(checkedInAt)}</span>
     </span>
   );
-}
-
-function formatCheckedInAt(value: string) {
-  const normalized = /Z$|[+-]\d\d:\d\d$/.test(value) ? value : `${value.replace(" ", "T")}Z`;
-  return formatJST(normalized, "medium");
 }
 
 function Pagination({

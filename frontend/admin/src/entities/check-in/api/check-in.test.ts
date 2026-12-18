@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { Result } from "@praha/byethrow";
-import { buildCheckInsQueryOptions, updateCheckIn } from "./check-in";
+import { buildCheckInsQueryOptions, resolveCheckInToken, updateCheckIn } from "./check-in";
 
 const token = async () => "token";
 
@@ -85,5 +85,78 @@ describe("check-in update", () => {
     const result = await updateCheckIn(token, "42", 7, "undo");
 
     expect(Result.isFailure(result) && result.error.message).toBe("network unavailable");
+  });
+});
+
+describe("check-in update by QR", () => {
+  it("sends the QR method in the body", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({ registration_id: 7, checked_in_at: "2026-12-17 09:00:00" }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await updateCheckIn(token, "42", 7, "check-in", "qr");
+
+    expect(Result.unwrap(result)).toEqual({
+      registration_id: 7,
+      checked_in_at: "2026-12-17 09:00:00",
+    });
+    expect(fetchMock).toHaveBeenCalledWith("/api/admin/events/42/registrations/7/check-in", {
+      method: "PUT",
+      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+      body: JSON.stringify({ method: "qr" }),
+    });
+  });
+});
+
+describe("check-in token resolve", () => {
+  it("posts the scanned token and returns the registration", async () => {
+    const body = {
+      registration_id: 7,
+      name: "Ada Lovelace",
+      ticket_name: "General",
+      checked_in_at: null,
+    };
+    const fetchMock = vi.fn(async () => Response.json(body));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await resolveCheckInToken(token, "42", "GTCI1:abc");
+
+    expect(Result.unwrap(result)).toEqual(body);
+    expect(fetchMock).toHaveBeenCalledWith("/api/admin/events/42/check-in-tokens/resolve", {
+      method: "POST",
+      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+      body: JSON.stringify({ token: "GTCI1:abc" }),
+    });
+  });
+
+  it.each([
+    [
+      404,
+      { error: "token_not_found" },
+      "QRコードが見つかりません。内容を確かめて読み取り直してください",
+    ],
+    [409, { error: "token_other_event" }, "別のイベントのQRコードです"],
+    [409, { error: "registration_not_active" }, "キャンセル済みの申込は受付できません"],
+    [409, { error: "event_ended" }, "終了したイベントは受付できません"],
+    [500, { error: "database_error" }, "QRコードを照会できませんでした"],
+  ])("maps status %i (%o) to a message", async (status, body, message) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(body, { status })),
+    );
+
+    const result = await resolveCheckInToken(token, "42", "abc");
+
+    expect(Result.isFailure(result) && result.error.message).toBe(message);
+  });
+
+  it("keeps network failures as they are", async () => {
+    const failure = new TypeError("Failed to fetch");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(failure));
+
+    const result = await resolveCheckInToken(token, "42", "abc");
+
+    expect(Result.isFailure(result) && result.error).toBe(failure);
   });
 });
