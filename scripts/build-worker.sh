@@ -13,8 +13,14 @@ esac
 
 cd "$(dirname "$0")/.."
 
-pnpm --dir frontend install --frozen-lockfile
-pnpm --dir frontend run "build:$app"
+# Workers Builds は corepack 経由で pnpm を動かす。corepack は今いるディレクトリの package.json の
+# packageManager で版を選ぶので、frontend に入ってから呼ぶ。リポジトリの直下から --dir で呼ぶと、
+# ビルド環境の既定の版で動き、packageManager の版と食い違って止まる。
+(
+  cd frontend
+  pnpm install --frozen-lockfile
+  pnpm run "build:$app"
+)
 
 cd backend
 
