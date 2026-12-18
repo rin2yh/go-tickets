@@ -70,6 +70,7 @@ func TestStoreNameFromClerkMetadata(t *testing.T) {
 		testx.NewCase("reads and trims Clerk metadata", input{metadata: `{"participant_name":"  Ada Lovelace  "}`}, want{name: "Ada Lovelace"}),
 		testx.NewCase("missing name is empty", input{}, want{}),
 		testx.NewCase("non-object metadata is rejected", input{metadata: `["unexpected"]`}, want{hasError: true}),
+		testx.NewCase("one-byte scalar metadata is rejected", input{metadata: `1`}, want{hasError: true}),
 	).Run(func(t *testing.T, in input, want want) {
 		users := &profile.ClerkUsersMock{GetFunc: userWithMetadata(in.metadata)}
 		s, db := newStore(t, users)
@@ -93,28 +94,34 @@ func TestStoreNameFromClerkMetadata(t *testing.T) {
 }
 
 func TestStoreNameMigratesLegacyProfile(t *testing.T) {
-	const legacyName = "Grace Hopper"
-	users := &profile.ClerkUsersMock{GetFunc: userWithMetadata(""), UpdateMetadataFunc: updated}
-	s, db := newStore(t, users)
-	if _, err := db.Exec(`INSERT INTO participant_profiles(user_id,name) VALUES('user_1',?)`, legacyName); err != nil {
-		t.Fatal(err)
-	}
+	type input struct{ legacy string }
+	type want struct{ name string }
+	testx.NewTable[input, want](t,
+		testx.NewCase("migrates the legacy name to Clerk", input{legacy: "Grace Hopper"}, want{name: "Grace Hopper"}),
+		testx.NewCase("trims the legacy name before migrating", input{legacy: "  Grace Hopper  "}, want{name: "Grace Hopper"}),
+	).Run(func(t *testing.T, in input, want want) {
+		users := &profile.ClerkUsersMock{GetFunc: userWithMetadata(""), UpdateMetadataFunc: updated}
+		s, db := newStore(t, users)
+		if _, err := db.Exec(`INSERT INTO participant_profiles(user_id,name) VALUES('user_1',?)`, in.legacy); err != nil {
+			t.Fatal(err)
+		}
 
-	got, err := s.Name(context.Background(), "user_1")
-	if err != nil || got != legacyName {
-		t.Fatalf("Name() = %q, %v; want %q", got, err, legacyName)
-	}
-	calls := users.UpdateMetadataCalls()
-	if len(calls) != 1 {
-		t.Fatalf("UpdateMetadata calls = %d, want 1: legacy profile was not migrated to Clerk metadata", len(calls))
-	}
-	if got := savedName(t, calls[0]); got != legacyName {
-		t.Fatalf("migrated name = %q, want %q", got, legacyName)
-	}
-	var projected string
-	if err := db.QueryRow(`SELECT name FROM participant_profiles WHERE user_id='user_1'`).Scan(&projected); err != nil || projected != legacyName {
-		t.Fatalf("projection = %q, %v; want %q", projected, err, legacyName)
-	}
+		got, err := s.Name(context.Background(), "user_1")
+		if err != nil || got != want.name {
+			t.Fatalf("Name() = %q, %v; want %q", got, err, want.name)
+		}
+		calls := users.UpdateMetadataCalls()
+		if len(calls) != 1 {
+			t.Fatalf("UpdateMetadata calls = %d, want 1: legacy profile was not migrated to Clerk metadata", len(calls))
+		}
+		if got := savedName(t, calls[0]); got != want.name {
+			t.Fatalf("migrated name = %q, want %q", got, want.name)
+		}
+		var projected string
+		if err := db.QueryRow(`SELECT name FROM participant_profiles WHERE user_id='user_1'`).Scan(&projected); err != nil || projected != want.name {
+			t.Fatalf("projection = %q, %v; want %q", projected, err, want.name)
+		}
+	})
 }
 
 func TestStoreNameErrors(t *testing.T) {
@@ -123,12 +130,13 @@ func TestStoreNameErrors(t *testing.T) {
 		metadata   string
 		dropTable  bool
 	}
-	type want struct{}
+	// name は失敗とともに返る名前。Clerk の名前を読めたあとの projection の失敗だけ、名前も返る（ハンドラは使わない）。
+	type want struct{ name string }
 	testx.NewTable[input, want](t,
 		testx.NewCase("Clerk request failure", input{clerkFails: true}, want{}),
 		testx.NewCase("legacy profile lookup error", input{dropTable: true}, want{}),
-		testx.NewCase("projection update error", input{metadata: `{"participant_name":"Ada"}`, dropTable: true}, want{}),
-	).Run(func(t *testing.T, in input, _ want) {
+		testx.NewCase("projection update error", input{metadata: `{"participant_name":"Ada"}`, dropTable: true}, want{name: "Ada"}),
+	).Run(func(t *testing.T, in input, want want) {
 		users := &profile.ClerkUsersMock{GetFunc: userWithMetadata(in.metadata)}
 		if in.clerkFails {
 			users.GetFunc = clerkFails
@@ -139,10 +147,21 @@ func TestStoreNameErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := s.Name(context.Background(), "user_1"); err == nil {
-			t.Fatal("Name returned nil error")
+		if got, err := s.Name(context.Background(), "user_1"); err == nil || got != want.name {
+			t.Fatalf("Name() = %q, %v; want %q and an error", got, err, want.name)
 		}
 	})
+}
+
+func TestStoreNameMigrationClerkFailure(t *testing.T) {
+	users := &profile.ClerkUsersMock{GetFunc: userWithMetadata(""), UpdateMetadataFunc: updateFails}
+	s, db := newStore(t, users)
+	if _, err := db.Exec(`INSERT INTO participant_profiles(user_id,name) VALUES('user_1','Grace Hopper')`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Name(context.Background(), "user_1"); err == nil || got != "" {
+		t.Fatalf("Name() = %q, %v; want empty name and an error", got, err)
+	}
 }
 
 func TestStoreSave(t *testing.T) {
@@ -205,20 +224,29 @@ func TestProfileHandler(t *testing.T) {
 	})
 
 	type input struct{ body string }
-	type want struct{ status int }
+	type want struct {
+		status int
+		code   string
+	}
 	testx.NewTable[input, want](t,
-		testx.NewCase("Save malformed JSON", input{body: `{`}, want{status: http.StatusBadRequest}),
-		testx.NewCase("Save missing name", input{body: `{"name":"  "}`}, want{status: http.StatusBadRequest}),
-		testx.NewCase("Save name over 100 characters", input{body: `{"name":"` + strings.Repeat("a", 101) + `"}`}, want{status: http.StatusBadRequest}),
+		testx.NewCase("Save malformed JSON", input{body: `{`}, want{status: http.StatusBadRequest, code: "invalid_request"}),
+		testx.NewCase("Save missing name", input{body: `{"name":"  "}`}, want{status: http.StatusBadRequest, code: "invalid_name"}),
+		testx.NewCase("Save name over 100 characters", input{body: `{"name":"` + strings.Repeat("a", 101) + `"}`}, want{status: http.StatusBadRequest, code: "invalid_name"}),
 		testx.NewCase("Save 100 Japanese characters", input{body: `{"name":"` + strings.Repeat("あ", 100) + `"}`}, want{status: http.StatusOK}),
-		testx.NewCase("Save 101 Japanese characters", input{body: `{"name":"` + strings.Repeat("あ", 101) + `"}`}, want{status: http.StatusBadRequest}),
-		testx.NewCase("Save body over size limit", input{body: `{"name":"` + strings.Repeat("a", 4096) + `"}`}, want{status: http.StatusBadRequest}),
+		testx.NewCase("Save 101 Japanese characters", input{body: `{"name":"` + strings.Repeat("あ", 101) + `"}`}, want{status: http.StatusBadRequest, code: "invalid_name"}),
+		testx.NewCase("Save body over size limit", input{body: `{"name":"` + strings.Repeat("a", 4096) + `"}`}, want{status: http.StatusBadRequest, code: "invalid_request"}),
+		testx.NewCase("Save body of exactly 4096 bytes", input{body: bodyOfSize(4096)}, want{status: http.StatusOK}),
+		testx.NewCase("Save body of 4097 bytes", input{body: bodyOfSize(4097)}, want{status: http.StatusBadRequest, code: "invalid_request"}),
 	).Run(func(t *testing.T, in input, want want) {
 		s, _ := newStore(t, &profile.ClerkUsersMock{UpdateMetadataFunc: updated})
 		w := httptest.NewRecorder()
 		profile.Handler{Store: s}.Save(w, asUser(httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(in.body))))
-		if w.Code != want.status {
-			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
+		// 成功の本文には error が無いので、code は空と比べる。
+		var body struct {
+			Error string `json:"error"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != want.status || body.Error != want.code {
+			t.Fatalf("response = %d %s, want %d error %q", w.Code, w.Body.String(), want.status, want.code)
 		}
 	})
 	t.Run("Save maps Clerk errors to bad gateway", func(t *testing.T) {
@@ -229,6 +257,12 @@ func TestProfileHandler(t *testing.T) {
 			t.Fatalf("response = %d %s", w.Code, w.Body.String())
 		}
 	})
+}
+
+// bodyOfSize は、名前 "Ada" と、長さを合わせる詰め物のフィールドを持つ、ちょうど n バイトの JSON を返す。
+func bodyOfSize(n int) string {
+	const head, tail = `{"name":"Ada","pad":"`, `"}`
+	return head + strings.Repeat("a", n-len(head)-len(tail)) + tail
 }
 
 // asUser は、認証を通った request と同じく、利用者 ID を context に入れる。
