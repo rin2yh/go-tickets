@@ -28,6 +28,7 @@ run = "git config --local core.hooksPath .githooks"
 
 [tasks.e2e]
 description = "Run Playwright E2E tests with isolated local D1"
+depends = ["ensure-check-in-key"]
 env = { _.file = ".dev.vars" }
 dir = "frontend"
 run = "pnpm --filter @go-tickets/e2e test"
@@ -48,6 +49,22 @@ run = [{ task = "build-public" }, { task = "build-admin" }]
 description = "Build and run Wrangler dry-runs for Public and Admin"
 run = [{ task = "build" }, { task = "dry-public-bundle" }, { task = "dry-admin-bundle" }]
 
+[tasks.ensure-check-in-key]
+description = "Add a local QR check-in token key to .dev.vars when it has none"
+hide = true
+# QR 受付の鍵がない、<…> のまま、旧名の CHECK_IN_TOKEN_KEYS だけ、のときだけローカル用の鍵を生成して足す。
+# 本番の鍵とは無関係の使い捨ての鍵で、値は表示しない。.dev.vars がなければ何もしない（init が作る）。
+run = '''
+set -eu
+[ -f .dev.vars ] || exit 0
+if ! grep -qE '^CHECK_IN_TOKEN_KEY=[^<,]+$' .dev.vars; then
+  grep -vE '^CHECK_IN_TOKEN_KEYS?=' .dev.vars > .dev.vars.tmp || true
+  printf "CHECK_IN_TOKEN_KEY=klocal:%s\\n" "$(openssl rand -base64 32)" >> .dev.vars.tmp
+  mv .dev.vars.tmp .dev.vars
+  printf "Generated CHECK_IN_TOKEN_KEY in .dev.vars.\\n"
+fi
+'''
+
 [tasks.init-dependencies]
 description = "Install pinned tools, frontend dependencies, local Clerk config, and Chromium"
 hide = true
@@ -58,12 +75,7 @@ if [ ! -f .dev.vars ]; then
   cp .dev.vars.example .dev.vars
   printf "Created .dev.vars; set CLERK_SECRET_KEY before starting Workers.\\n"
 fi
-if ! grep -qE '^CHECK_IN_TOKEN_KEY=[^<,]+$' .dev.vars; then
-  grep -vE '^CHECK_IN_TOKEN_KEYS?=' .dev.vars > .dev.vars.tmp || true
-  printf "CHECK_IN_TOKEN_KEY=klocal:%s\\n" "$(openssl rand -base64 32)" >> .dev.vars.tmp
-  mv .dev.vars.tmp .dev.vars
-  printf "Generated CHECK_IN_TOKEN_KEY in .dev.vars.\\n"
-fi
+mise run ensure-check-in-key
 mise run install-frontend
 '''
 
@@ -109,6 +121,7 @@ mise run build-admin-assets
 
 [tasks.dev]
 description = "Build and run Public and Admin Workers locally"
+depends = ["ensure-check-in-key"]
 run = '''
 mise run build
 mise run wrangler-dev-public &
