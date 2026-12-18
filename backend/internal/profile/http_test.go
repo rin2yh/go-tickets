@@ -153,6 +153,28 @@ func TestStoreNameErrors(t *testing.T) {
 	})
 }
 
+// SQLite の trim() は空白（U+0020）しか削らないので、タブ・改行・全角空白だけの古い名前は CHECK 制約を通って D1 に残りうる。
+func TestStoreNameIgnoresBlankLegacyProfile(t *testing.T) {
+	type input struct{ legacy string }
+	type want struct{}
+	testx.NewTable[input, want](t,
+		testx.NewCase("tab only", input{legacy: "\t"}, want{}),
+		testx.NewCase("newline and full-width space", input{legacy: "\n\u3000"}, want{}),
+	).Run(func(t *testing.T, in input, _ want) {
+		users := &profile.ClerkUsersMock{GetFunc: userWithMetadata(""), UpdateMetadataFunc: updated}
+		s, db := newStore(t, users)
+		if _, err := db.Exec(`INSERT INTO participant_profiles(user_id,name) VALUES('user_1',?)`, in.legacy); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.Name(context.Background(), "user_1"); err != nil || got != "" {
+			t.Fatalf("Name() = %q, %v; want empty name without an error", got, err)
+		}
+		if calls := users.UpdateMetadataCalls(); len(calls) != 0 {
+			t.Fatalf("UpdateMetadata calls = %d, want 0: a blank legacy name must not be migrated", len(calls))
+		}
+	})
+}
+
 func TestStoreNameMigrationClerkFailure(t *testing.T) {
 	users := &profile.ClerkUsersMock{GetFunc: userWithMetadata(""), UpdateMetadataFunc: updateFails}
 	s, db := newStore(t, users)
