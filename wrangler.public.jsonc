@@ -23,7 +23,7 @@
       "migrations_dir": "backend/migrations"
     }
   ],
-  // 04:00 JST: delete QR check-in token rows of key versions removed from CHECK_IN_TOKEN_KEYS.
+  // 04:00 JST: delete QR check-in token rows of versions other than CHECK_IN_TOKEN_KEY 30 days after it was first recorded.
   "triggers": {
     "crons": ["0 19 * * *"]
   },

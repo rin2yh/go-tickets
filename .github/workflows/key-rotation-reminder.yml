@@ -1,8 +1,8 @@
 name: Check-in key rotation reminder
 
-# CHECK_IN_TOKEN_KEYS (QR check-in token keys) are rotated every 180 days and the
-# previous key stays for 30 days. Remind the maintainers with issues.
-# After rotating, update LAST_ROTATED_ON and PREVIOUS_KEY_VERSION below.
+# CHECK_IN_TOKEN_KEY (the QR check-in token key) is rotated every 180 days. Remind
+# the maintainers with an issue. The previous version's tokens are deleted by the
+# Public Worker 30 days after rotation. After rotating, update LAST_ROTATED_ON below.
 on:
   schedule:
     - cron: '23 0 * * *'
@@ -14,10 +14,7 @@ on:
 env:
   # The day the current key was registered (YYYY-MM-DD, UTC).
   LAST_ROTATED_ON: '2026-12-18'
-  # The key version left behind for the overlap period. Empty when there is none.
-  PREVIOUS_KEY_VERSION: ''
   ROTATION_DAYS: 180
-  OVERLAP_DAYS: 30
 
 jobs:
   remind:
@@ -26,7 +23,7 @@ jobs:
     permissions:
       issues: write
     steps:
-      - name: Open reminder issues when due
+      - name: Open the reminder issue when due
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -40,17 +37,12 @@ jobs:
             echo "::error::LAST_ROTATED_ON must be YYYY-MM-DD: $LAST_ROTATED_ON"
             exit 1
           fi
-          if ! [[ "$PREVIOUS_KEY_VERSION" =~ ^[A-Za-z0-9_-]{0,32}$ ]]; then
-            echo "::error::PREVIOUS_KEY_VERSION must be empty or a key version"
-            exit 1
-          fi
 
           rotated=$(date -u -d "$LAST_ROTATED_ON" +%s)
           today=$(date -u -d "$(date -u +%F)" +%s)
           elapsed=$(( (today - rotated) / 86400 ))
           rotation_due=$(date -u -d "$LAST_ROTATED_ON + $ROTATION_DAYS days" +%F)
-          overlap_end=$(date -u -d "$LAST_ROTATED_ON + $OVERLAP_DAYS days" +%F)
-          echo "Last rotated on $LAST_ROTATED_ON ($elapsed days ago). Overlap ends $overlap_end, rotation due $rotation_due."
+          echo "Last rotated on $LAST_ROTATED_ON ($elapsed days ago). Rotation due $rotation_due."
 
           open_issue() {
             local title=$1 body=$2 number
@@ -66,17 +58,9 @@ jobs:
             fi
           }
 
-          if [ -n "$PREVIOUS_KEY_VERSION" ] && [ "$elapsed" -ge "$OVERLAP_DAYS" ]; then
-            open_issue "QR 受付の旧鍵 $PREVIOUS_KEY_VERSION を外してください（$overlap_end）" "$LAST_ROTATED_ON の入れ替えから ${OVERLAP_DAYS} 日が経ちました。\`CHECK_IN_TOKEN_KEYS\` から旧鍵 \`$PREVIOUS_KEY_VERSION\` を外してください。
-
-          - 旧鍵を外せば、開催中・2 日以内に開催されるイベントがない日に、日次 Cron が旧版の行を自動で削除します（そのようなイベントがあれば削除を延期します）。
-          - 手順: [backend/AGENTS.md の鍵の入れ替え手順]($PROCEDURE_URL)
-          - 外したら [key-rotation-reminder.yml]($WORKFLOW_URL) の \`PREVIOUS_KEY_VERSION\` を空にしてから、この Issue を閉じてください。空にしないと翌日また起票されます。"
-          fi
-
           if [ "$elapsed" -ge "$ROTATION_DAYS" ]; then
-            open_issue "QR 受付の鍵の入れ替え期限です（$rotation_due）" "$LAST_ROTATED_ON の入れ替えから ${ROTATION_DAYS} 日が経ちました。\`CHECK_IN_TOKEN_KEYS\` の鍵を入れ替えてください。
+            open_issue "QR 受付の鍵の入れ替え期限です（$rotation_due）" "$LAST_ROTATED_ON の入れ替えから ${ROTATION_DAYS} 日が経ちました。新しい版名で \`CHECK_IN_TOKEN_KEY\` を登録し直してください。旧版のトークンは 30 日後に Public Worker が自動で削除します。
 
           - 手順: [backend/AGENTS.md の鍵の入れ替え手順]($PROCEDURE_URL)
-          - 入れ替えたら [key-rotation-reminder.yml]($WORKFLOW_URL) の \`LAST_ROTATED_ON\` をその日付に、\`PREVIOUS_KEY_VERSION\` を後ろに残した旧鍵の版名にしてから、この Issue を閉じてください。${OVERLAP_DAYS} 日後に旧鍵を外す Issue が起票されます。"
+          - 入れ替えたら [key-rotation-reminder.yml]($WORKFLOW_URL) の \`LAST_ROTATED_ON\` をその日付にしてから、この Issue を閉じてください。"
           fi

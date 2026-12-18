@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 
 	"github.com/rin2yh/go-tickets/x/http"
@@ -24,6 +25,9 @@ var (
 	ErrTokenNotFound   = errors.New("token_not_found")
 	ErrTokenOtherEvent = errors.New("token_other_event")
 	ErrKeysUnavailable = errors.New("check_in_token_unavailable")
+	// ErrKeyVersionReused means the recorded fingerprint of the current version differs
+	// from the configured key: a new key was registered under a version name already in use.
+	ErrKeyVersionReused = fmt.Errorf("%w: key version reused with a different key", ErrKeysUnavailable)
 )
 
 // Resolution is what the check-in desk sees after scanning a QR code.
@@ -41,11 +45,14 @@ type SQLTokens struct{ DB *sql.DB }
 // Issue returns the participant's token for the ticket type. The same token is
 // returned while the row uses the current key; a row of any other version is moved
 // to the current key with a new salt, which invalidates the old token.
-func (s SQLTokens) Issue(ctx context.Context, userID string, ticketTypeID int64, keys KeyRing) (string, error) {
-	if len(keys) == 0 {
+func (s SQLTokens) Issue(ctx context.Context, userID string, ticketTypeID int64, key *Key) (string, error) {
+	if key == nil {
 		return "", ErrKeysUnavailable
 	}
-	current := keys[0]
+	if err := s.recordKey(ctx, *key); err != nil {
+		return "", err
+	}
+	current := *key
 	var registrationID int64
 	var active, open bool
 	err := s.DB.QueryRowContext(ctx, `SELECT r.id, r.status = 'active', COALESCE(julianday(e.ends_at) > julianday('now'), 0) FROM registrations r JOIN ticket_types t ON t.id = r.ticket_type_id JOIN events e ON e.id = t.event_id WHERE r.ticket_type_id = ? AND r.user_id = ?`, ticketTypeID, userID).Scan(&registrationID, &active, &open)
@@ -114,6 +121,24 @@ func (s SQLTokens) currentToken(ctx context.Context, current Key, registrationID
 	return token, true, nil
 }
 
+// recordKey records the first sighting of the current version, which starts the
+// retention period of the other versions' tokens. A version recorded with another
+// fingerprint returns ErrKeyVersionReused, so tokens are never derived from a key
+// that does not match the rows of its version.
+func (s SQLTokens) recordKey(ctx context.Context, key Key) error {
+	if _, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO check_in_key_versions(version, fingerprint) VALUES (?, ?)`, key.Version, key.fingerprint()); err != nil {
+		return fmt.Errorf("check-in key version record: %w", err)
+	}
+	var fingerprint string
+	if err := s.DB.QueryRowContext(ctx, `SELECT fingerprint FROM check_in_key_versions WHERE version = ?`, key.Version).Scan(&fingerprint); err != nil {
+		return fmt.Errorf("check-in key version lookup: %w", err)
+	}
+	if fingerprint != key.fingerprint() {
+		return ErrKeyVersionReused
+	}
+	return nil
+}
+
 func newToken(key Key, registrationID int64) (string, string, error) {
 	salt := make([]byte, saltLength)
 	if _, err := rand.Read(salt); err != nil {
@@ -123,7 +148,7 @@ func newToken(key Key, registrationID int64) (string, string, error) {
 }
 
 // Resolve finds the registration of a scanned token by its hash, so it needs no key
-// and still matches tokens of a version that has left the key ring. A token of
+// and still matches tokens of an older key version. A token of
 // another event is rejected before anything about its participant is returned.
 func (s SQLTokens) Resolve(ctx context.Context, eventID int64, raw string) (Resolution, error) {
 	token, ok := normalizeToken(raw)
@@ -150,15 +175,15 @@ func (s SQLTokens) Resolve(ctx context.Context, eventID int64, raw string) (Reso
 }
 
 // TokenHandler issues QR check-in tokens to participants (Public) and resolves
-// scanned tokens to registrations (Admin). Admin needs no keys.
+// scanned tokens to registrations (Admin). Admin needs no key.
 type TokenHandler struct {
 	tokens              SQLTokens
-	keys                KeyRing
+	key                 *Key
 	authenticatedUserID func(*http.Request) string
 }
 
-func NewTokenHandler(tokens SQLTokens, keys KeyRing, authenticatedUserID func(*http.Request) string) *TokenHandler {
-	return &TokenHandler{tokens: tokens, keys: keys, authenticatedUserID: authenticatedUserID}
+func NewTokenHandler(tokens SQLTokens, key *Key, authenticatedUserID func(*http.Request) string) *TokenHandler {
+	return &TokenHandler{tokens: tokens, key: key, authenticatedUserID: authenticatedUserID}
 }
 
 // Issue handles POST /api/check-in-token.
@@ -170,10 +195,13 @@ func (h *TokenHandler) Issue(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
-	token, err := h.tokens.Issue(r.Context(), h.authenticatedUserID(r), input.TicketTypeID, h.keys)
+	token, err := h.tokens.Issue(r.Context(), h.authenticatedUserID(r), input.TicketTypeID, h.key)
 	switch {
 	case err == nil:
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"token": token})
+	case errors.Is(err, ErrKeyVersionReused):
+		log.Printf("QR check-in tokens unavailable: version %q is already recorded with a different key; register the new key under a new version name", h.key.Version)
+		httpx.WriteError(w, http.StatusServiceUnavailable, ErrKeysUnavailable.Error())
 	case errors.Is(err, ErrKeysUnavailable):
 		httpx.WriteError(w, http.StatusServiceUnavailable, ErrKeysUnavailable.Error())
 	case errors.Is(err, ErrNotFound):

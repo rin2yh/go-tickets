@@ -13,15 +13,15 @@ import (
 )
 
 // cleanupDB has token rows of versions k1 (registration 1, event 1) and k0
-// (registration 2, event 2), issued before k2 became current.
+// (registration 2, event 2), both recorded in check_in_key_versions.
 func cleanupDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db := seededDB(t)
 	ctx := context.Background()
-	if _, err := (checkin.SQLTokens{DB: db}).Issue(ctx, "user", 12, keyRing("k1")); err != nil {
+	if _, err := (checkin.SQLTokens{DB: db}).Issue(ctx, "user", 12, testKey("k1")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (checkin.SQLTokens{DB: db}).Issue(ctx, "user", 21, keyRing("k0")); err != nil {
+	if _, err := (checkin.SQLTokens{DB: db}).Issue(ctx, "user", 21, testKey("k0")); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -52,41 +52,97 @@ func timestamp(offset time.Duration) string {
 	return time.Now().UTC().Add(offset).Format(time.RFC3339)
 }
 
+// ageCurrentVersion records the key's version and moves its activated_at by the
+// SQLite modifier, minus one minute.
+func ageCurrentVersion(t *testing.T, db *sql.DB, key *checkin.Key, modifier string) {
+	t.Helper()
+	if _, err := (checkin.SQLTokens{DB: db}).DeleteRetired(context.Background(), key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE check_in_key_versions SET activated_at = datetime('now', ?, '-1 minute') WHERE version = ?`, modifier, key.Version); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func insertEvent(t *testing.T, db *sql.DB, event []any) {
+	t.Helper()
+	if event == nil {
+		return
+	}
+	if _, err := db.Exec(`INSERT INTO events(name, description, publication_status, starts_at, ends_at) VALUES ('Soon', 'Description', ?, ?, ?)`, event...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDeleteRetiredRecordsANewVersionAndKeepsOldRows(t *testing.T) {
+	db := cleanupDB(t)
+	cleanup, err := (checkin.SQLTokens{DB: db}).DeleteRetired(context.Background(), testKey("k2"))
+	if err != nil || cleanup.RetainedUntil == "" || cleanup.Deleted != 0 {
+		t.Fatalf("DeleteRetired() = %+v, %v; want the retention period of k2", cleanup, err)
+	}
+	var rows int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM check_in_key_versions WHERE version = 'k2'`).Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("recorded k2 rows = %d, %v; want 1", rows, err)
+	}
+	if versions := storedVersions(t, db); !slices.Equal(versions, []string{"k0", "k1"}) {
+		t.Fatalf("remaining versions = %v; want k0 and k1", versions)
+	}
+}
+
 func TestDeleteRetired(t *testing.T) {
 	type input struct {
-		keys  checkin.KeyRing
-		event []any
+		key *checkin.Key
+		// activated moves the current version's activated_at by this SQLite modifier.
+		activated string
+		event     []any
 	}
 	type want struct {
 		deleted   int64
 		postponed bool
-		err       error
+		retained  bool
 		versions  []string
 	}
 	day := 24 * time.Hour
+	old := "-30 days"
 	testx.NewTable[input, want](t,
-		testx.NewCase("deletes versions missing from the key ring", input{keys: keyRing("k2", "k1")}, want{deleted: 1, versions: []string{"k1"}}),
-		testx.NewCase("keeps the current version and old versions in the key ring", input{keys: keyRing("k1", "k0")}, want{versions: []string{"k0", "k1"}}),
-		testx.NewCase("deletes every retired version", input{keys: keyRing("k2")}, want{deleted: 2, versions: []string{}}),
-		testx.NewCase("postpones during an event", input{keys: keyRing("k2"), event: []any{"published", timestamp(-time.Hour), timestamp(time.Hour)}}, want{postponed: true, versions: []string{"k0", "k1"}}),
-		testx.NewCase("postpones before an event within two days", input{keys: keyRing("k2"), event: []any{"published", timestamp(47 * time.Hour), timestamp(50 * time.Hour)}}, want{postponed: true, versions: []string{"k0", "k1"}}),
-		testx.NewCase("ignores an event more than two days ahead", input{keys: keyRing("k2"), event: []any{"published", timestamp(3 * day), timestamp(4 * day)}}, want{deleted: 2, versions: []string{}}),
-		testx.NewCase("ignores an ended event", input{keys: keyRing("k2"), event: []any{"published", timestamp(-2 * day), timestamp(-time.Hour)}}, want{deleted: 2, versions: []string{}}),
-		testx.NewCase("ignores a draft event", input{keys: keyRing("k2"), event: []any{"draft", timestamp(-time.Hour), timestamp(time.Hour)}}, want{deleted: 2, versions: []string{}}),
-		testx.NewCase("does nothing without a key ring", input{keys: nil}, want{err: checkin.ErrKeysUnavailable, versions: []string{"k0", "k1"}}),
+		testx.NewCase("keeps old rows within 30 days", input{key: testKey("k2"), activated: "-29 days"}, want{retained: true, versions: []string{"k0", "k1"}}),
+		testx.NewCase("deletes other versions after 30 days", input{key: testKey("k2"), activated: old}, want{deleted: 2, versions: []string{}}),
+		testx.NewCase("keeps the current version", input{key: testKey("k1"), activated: old}, want{deleted: 1, versions: []string{"k1"}}),
+		testx.NewCase("postpones during an event", input{key: testKey("k2"), activated: old, event: []any{"published", timestamp(-time.Hour), timestamp(time.Hour)}}, want{postponed: true, versions: []string{"k0", "k1"}}),
+		testx.NewCase("postpones before an event within two days", input{key: testKey("k2"), activated: old, event: []any{"published", timestamp(47 * time.Hour), timestamp(50 * time.Hour)}}, want{postponed: true, versions: []string{"k0", "k1"}}),
+		testx.NewCase("ignores an event more than two days ahead", input{key: testKey("k2"), activated: old, event: []any{"published", timestamp(3 * day), timestamp(4 * day)}}, want{deleted: 2, versions: []string{}}),
+		testx.NewCase("ignores an ended event", input{key: testKey("k2"), activated: old, event: []any{"published", timestamp(-2 * day), timestamp(-time.Hour)}}, want{deleted: 2, versions: []string{}}),
+		testx.NewCase("ignores a draft event", input{key: testKey("k2"), activated: old, event: []any{"draft", timestamp(-time.Hour), timestamp(time.Hour)}}, want{deleted: 2, versions: []string{}}),
 	).Run(func(t *testing.T, in input, want want) {
 		db := cleanupDB(t)
-		if in.event != nil {
-			if _, err := db.Exec(`INSERT INTO events(name, description, publication_status, starts_at, ends_at) VALUES ('Soon', 'Description', ?, ?, ?)`, in.event...); err != nil {
-				t.Fatal(err)
-			}
-		}
-		deleted, postponed, err := (checkin.SQLTokens{DB: db}).DeleteRetired(context.Background(), in.keys)
-		if deleted != want.deleted || postponed != want.postponed || !errors.Is(err, want.err) {
-			t.Fatalf("DeleteRetired() = %d, %v, %v; want %d, %v, %v", deleted, postponed, err, want.deleted, want.postponed, want.err)
+		ageCurrentVersion(t, db, in.key, in.activated)
+		insertEvent(t, db, in.event)
+		cleanup, err := (checkin.SQLTokens{DB: db}).DeleteRetired(context.Background(), in.key)
+		if err != nil || cleanup.Deleted != want.deleted || cleanup.Postponed != want.postponed || (cleanup.RetainedUntil != "") != want.retained {
+			t.Fatalf("DeleteRetired() = %+v, %v; want deleted %d, postponed %v, retained %v", cleanup, err, want.deleted, want.postponed, want.retained)
 		}
 		if versions := storedVersions(t, db); !slices.Equal(versions, want.versions) {
 			t.Fatalf("remaining versions = %v; want %v", versions, want.versions)
+		}
+	})
+}
+
+func TestDeleteRetiredWithoutAUsableKey(t *testing.T) {
+	type input struct{ key *checkin.Key }
+	type want struct{ err error }
+	testx.NewTable[input, want](t,
+		testx.NewCase("no key", input{nil}, want{checkin.ErrKeysUnavailable}),
+		testx.NewCase("new key under a recorded version", input{&checkin.Key{Version: "k1", Secret: testKey("k2").Secret}}, want{checkin.ErrKeyVersionReused}),
+	).Run(func(t *testing.T, in input, want want) {
+		db := cleanupDB(t)
+		if _, err := db.Exec(`UPDATE check_in_key_versions SET activated_at = '2000-01-01 00:00:00'`); err != nil {
+			t.Fatal(err)
+		}
+		if cleanup, err := (checkin.SQLTokens{DB: db}).DeleteRetired(context.Background(), in.key); cleanup != (checkin.Cleanup{}) || !errors.Is(err, want.err) {
+			t.Fatalf("DeleteRetired() = %+v, %v; want %v", cleanup, err, want.err)
+		}
+		if versions := storedVersions(t, db); !slices.Equal(versions, []string{"k0", "k1"}) {
+			t.Fatalf("remaining versions = %v; want k0 and k1", versions)
 		}
 	})
 }
