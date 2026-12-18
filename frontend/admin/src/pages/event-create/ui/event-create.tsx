@@ -117,17 +117,23 @@ export function Events() {
               <Label htmlFor="event-venue-name">会場名</Label>
               <Input
                 id="event-venue-name"
+                aria-invalid={Boolean(fieldErrors.venueName)}
+                aria-describedby="event-venue-name-error"
                 value={form.venueName}
                 onChange={(e) => update("venueName", e.target.value)}
               />
+              <FieldError id="event-venue-name-error">{fieldErrors.venueName}</FieldError>
             </div>
             <div className="grid gap-2">
               <Label htmlFor="event-venue-address">会場住所</Label>
               <Input
                 id="event-venue-address"
+                aria-invalid={Boolean(fieldErrors.venueAddress)}
+                aria-describedby="event-venue-address-error"
                 value={form.venueAddress}
                 onChange={(e) => update("venueAddress", e.target.value)}
               />
+              <FieldError id="event-venue-address-error">{fieldErrors.venueAddress}</FieldError>
             </div>
             <div className="grid gap-2">
               <Label htmlFor="event-publication-status">公開状態</Label>

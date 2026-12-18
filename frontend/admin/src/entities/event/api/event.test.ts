@@ -237,6 +237,9 @@ describe("event API field errors", () => {
     ],
     ["invalid_ends_at", {}, ["endsAt"], "開催終了日時を正しく入力してください"],
     ["invalid_publication_status", {}, ["publicationStatus"], "公開状態を選択してください"],
+    ["invalid_description", {}, ["description"], "イベント説明は10,000文字以内で入力してください"],
+    ["invalid_venue_name", {}, ["venueName"], "会場名は200文字以内で入力してください"],
+    ["invalid_venue_address", {}, ["venueAddress"], "会場住所は200文字以内で入力してください"],
     [
       "ticket_registration_period_required",
       {},

@@ -25,7 +25,14 @@ export type EventSummary = Pick<Event, "id" | "name" | "starts_at" | "publicatio
 export type EventInput = Omit<Event, "id" | "ticket_types">;
 
 /** 項目の下にエラーを出せる、イベントの入力項目。 */
-export type EventField = "name" | "description" | "startsAt" | "endsAt" | "publicationStatus";
+export type EventField =
+  | "name"
+  | "description"
+  | "startsAt"
+  | "endsAt"
+  | "venueName"
+  | "venueAddress"
+  | "publicationStatus";
 
 export type EventFieldErrors = Partial<Record<EventField, string>>;
 
@@ -40,10 +47,29 @@ export class EventInputError extends Error {
 }
 
 export const EVENT_NAME_MAX_LENGTH = 200;
+export const EVENT_DESCRIPTION_MAX_LENGTH = 10000;
+export const EVENT_VENUE_MAX_LENGTH = 200;
+
+/** backend と同じく、UTF-16 の長さではなく文字（コードポイント）の数で数える。保存する値と同じく trim しない。 */
+function longerThan(value: string | null, max: number): boolean {
+  return value !== null && [...value].length > max;
+}
+
+/** 説明・会場の文字数の上限を確かめる。 */
+function textLengthErrors(input: EventInput): EventFieldErrors {
+  const errors: EventFieldErrors = {};
+  if (longerThan(input.description, EVENT_DESCRIPTION_MAX_LENGTH))
+    errors.description = `イベント説明は${EVENT_DESCRIPTION_MAX_LENGTH.toLocaleString("ja-JP")}文字以内で入力してください`;
+  if (longerThan(input.venue_name, EVENT_VENUE_MAX_LENGTH))
+    errors.venueName = `会場名は${EVENT_VENUE_MAX_LENGTH}文字以内で入力してください`;
+  if (longerThan(input.venue_address, EVENT_VENUE_MAX_LENGTH))
+    errors.venueAddress = `会場住所は${EVENT_VENUE_MAX_LENGTH}文字以内で入力してください`;
+  return errors;
+}
 
 /** 送信前に backend と同じ規則を確かめる。公開時だけ説明と開催日時を必須にする。 */
 export function validateEventInput(input: EventInput): EventFieldErrors {
-  const errors: EventFieldErrors = {};
+  const errors: EventFieldErrors = textLengthErrors(input);
   const name = input.name.trim();
   if (name === "") errors.name = "イベント名を入力してください";
   // backend と同じく、UTF-16 の長さではなく文字（コードポイント）の数で数える。
