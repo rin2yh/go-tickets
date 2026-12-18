@@ -2,38 +2,86 @@ package profile_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
-	"io"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/clerk/clerk-sdk-go/v2"
+	clerkuser "github.com/clerk/clerk-sdk-go/v2/user"
 	"github.com/rin2yh/go-tickets/internal/profile"
+	"github.com/rin2yh/go-tickets/internal/test/store"
 	httpx "github.com/rin2yh/go-tickets/x/http"
 	"github.com/rin2yh/go-tickets/x/test"
 )
 
+var errClerk = errors.New("clerk unavailable")
+
+func newStore(t *testing.T, users *ClerkUsersMock) (*profile.Store, *sql.DB) {
+	t.Helper()
+	db := store.NewDB(t)
+	return profile.NewStore(users, db), db
+}
+
+// userWithMetadata は Clerk の Get が返すユーザー。metadata が空なら public_metadata を持たない。
+func userWithMetadata(metadata string) func(context.Context, string) (*clerk.User, error) {
+	return func(context.Context, string) (*clerk.User, error) {
+		user := &clerk.User{ID: "user_1"}
+		if metadata != "" {
+			user.PublicMetadata = json.RawMessage(metadata)
+		}
+		return user, nil
+	}
+}
+
+func clerkFails(context.Context, string) (*clerk.User, error) { return nil, errClerk }
+
+func updated(context.Context, string, *clerkuser.UpdateMetadataParams) (*clerk.User, error) {
+	return &clerk.User{ID: "user_1"}, nil
+}
+
+func updateFails(context.Context, string, *clerkuser.UpdateMetadataParams) (*clerk.User, error) {
+	return nil, errClerk
+}
+
+// savedName は UpdateMetadata に渡した public_metadata の participant_name を返す。
+func savedName(t *testing.T, call ClerkUsersMockUpdateMetadataCall) string {
+	t.Helper()
+	if call.UserID != "user_1" || call.Params == nil || call.Params.PublicMetadata == nil {
+		t.Fatalf("UpdateMetadata call = %q %#v", call.UserID, call.Params)
+	}
+	var metadata map[string]string
+	if err := json.Unmarshal(*call.Params.PublicMetadata, &metadata); err != nil {
+		t.Fatalf("decode metadata update: %v", err)
+	}
+	return metadata["participant_name"]
+}
+
 func TestStoreNameFromClerkMetadata(t *testing.T) {
-	type input struct{ response string }
+	type input struct{ metadata string }
 	type want struct {
 		name     string
 		hasError bool
 	}
 	testx.NewTable[input, want](t,
-		testx.NewCase("reads and trims Clerk metadata", input{response: `{"id":"user_1","public_metadata":{"participant_name":"  Ada Lovelace  "}}`}, want{name: "Ada Lovelace"}),
-		testx.NewCase("missing name is empty", input{response: `{"id":"user_1"}`}, want{}),
-		testx.NewCase("non-object metadata is rejected", input{response: `{"id":"user_1","public_metadata":["unexpected"]}`}, want{hasError: true}),
+		testx.NewCase("reads and trims Clerk metadata", input{metadata: `{"participant_name":"  Ada Lovelace  "}`}, want{name: "Ada Lovelace"}),
+		testx.NewCase("missing name is empty", input{}, want{}),
+		testx.NewCase("non-object metadata is rejected", input{metadata: `["unexpected"]`}, want{hasError: true}),
 	).Run(func(t *testing.T, in input, want want) {
-		s, db := newStore(t, newClerkMux(t, clerkHandlers{
-			get: func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = io.WriteString(w, in.response)
-			},
-		}))
+		users := &ClerkUsersMock{GetFunc: userWithMetadata(in.metadata)}
+		s, db := newStore(t, users)
 		got, err := s.Name(context.Background(), "user_1")
 		if (err != nil) != want.hasError || got != want.name {
 			t.Fatalf("Name() = %q, %v; want %q, hasError=%t", got, err, want.name, want.hasError)
+		}
+		if calls := users.GetCalls(); len(calls) != 1 || calls[0].UserID != "user_1" {
+			t.Fatalf("Get calls = %#v", calls)
+		}
+		if calls := users.UpdateMetadataCalls(); len(calls) != 0 {
+			t.Fatalf("UpdateMetadata calls = %d, want 0", len(calls))
 		}
 		if want.name != "" {
 			var projected string
@@ -46,26 +94,8 @@ func TestStoreNameFromClerkMetadata(t *testing.T) {
 
 func TestStoreNameMigratesLegacyProfile(t *testing.T) {
 	const legacyName = "Grace Hopper"
-	patched := false
-	s, db := newStore(t, newClerkMux(t, clerkHandlers{
-		get: func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = io.WriteString(w, `{"id":"user_1"}`)
-		},
-		patch: func(w http.ResponseWriter, r *http.Request) {
-			patched = true
-			var body struct {
-				PublicMetadata map[string]string `json:"public_metadata"`
-			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Errorf("decode metadata update: %v", err)
-			}
-			if body.PublicMetadata["participant_name"] != legacyName {
-				t.Errorf("updated metadata = %#v", body.PublicMetadata)
-			}
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, `{"id":"user_1"}`)
-		},
-	}))
+	users := &ClerkUsersMock{GetFunc: userWithMetadata(""), UpdateMetadataFunc: updated}
+	s, db := newStore(t, users)
 	if _, err := db.Exec(`INSERT INTO participant_profiles(user_id,name) VALUES('user_1',?)`, legacyName); err != nil {
 		t.Fatal(err)
 	}
@@ -74,8 +104,12 @@ func TestStoreNameMigratesLegacyProfile(t *testing.T) {
 	if err != nil || got != legacyName {
 		t.Fatalf("Name() = %q, %v; want %q", got, err, legacyName)
 	}
-	if !patched {
-		t.Fatal("legacy profile was not migrated to Clerk metadata")
+	calls := users.UpdateMetadataCalls()
+	if len(calls) != 1 {
+		t.Fatalf("UpdateMetadata calls = %d, want 1: legacy profile was not migrated to Clerk metadata", len(calls))
+	}
+	if got := savedName(t, calls[0]); got != legacyName {
+		t.Fatalf("migrated name = %q, want %q", got, legacyName)
 	}
 	var projected string
 	if err := db.QueryRow(`SELECT name FROM participant_profiles WHERE user_id='user_1'`).Scan(&projected); err != nil || projected != legacyName {
@@ -85,25 +119,21 @@ func TestStoreNameMigratesLegacyProfile(t *testing.T) {
 
 func TestStoreNameErrors(t *testing.T) {
 	type input struct {
-		status    int
-		response  string
-		dropTable bool
+		clerkFails bool
+		metadata   string
+		dropTable  bool
 	}
 	type want struct{}
 	testx.NewTable[input, want](t,
-		testx.NewCase("Clerk request failure", input{status: http.StatusServiceUnavailable}, want{}),
-		testx.NewCase("legacy profile lookup error", input{status: http.StatusOK, response: `{"id":"user_1"}`, dropTable: true}, want{}),
-		testx.NewCase("projection update error", input{status: http.StatusOK, response: `{"id":"user_1","public_metadata":{"participant_name":"Ada"}}`, dropTable: true}, want{}),
+		testx.NewCase("Clerk request failure", input{clerkFails: true}, want{}),
+		testx.NewCase("legacy profile lookup error", input{dropTable: true}, want{}),
+		testx.NewCase("projection update error", input{metadata: `{"participant_name":"Ada"}`, dropTable: true}, want{}),
 	).Run(func(t *testing.T, in input, _ want) {
-		s, db := newStore(t, newClerkMux(t, clerkHandlers{
-			get: func(w http.ResponseWriter, _ *http.Request) {
-				if in.status != http.StatusOK {
-					http.Error(w, "unavailable", in.status)
-					return
-				}
-				_, _ = io.WriteString(w, in.response)
-			},
-		}))
+		users := &ClerkUsersMock{GetFunc: userWithMetadata(in.metadata)}
+		if in.clerkFails {
+			users.GetFunc = clerkFails
+		}
+		s, db := newStore(t, users)
 		if in.dropTable {
 			if _, err := db.Exec(`DROP TABLE participant_profiles`); err != nil {
 				t.Fatal(err)
@@ -116,28 +146,24 @@ func TestStoreNameErrors(t *testing.T) {
 }
 
 func TestStoreSave(t *testing.T) {
-	type input struct{ status int }
+	type input struct{ clerkFails bool }
 	type want struct{ hasError bool }
 	testx.NewTable[input, want](t,
-		testx.NewCase("updates metadata and projection", input{status: http.StatusOK}, want{}),
-		testx.NewCase("returns Clerk failure", input{status: http.StatusBadGateway}, want{hasError: true}),
+		testx.NewCase("updates metadata and projection", input{}, want{}),
+		testx.NewCase("returns Clerk failure", input{clerkFails: true}, want{hasError: true}),
 	).Run(func(t *testing.T, in input, want want) {
-		s, db := newStore(t, newClerkMux(t, clerkHandlers{
-			patch: func(w http.ResponseWriter, r *http.Request) {
-				if in.status != http.StatusOK {
-					http.Error(w, "failed", in.status)
-					return
-				}
-				body, err := io.ReadAll(r.Body)
-				if err != nil || !strings.Contains(string(body), `"participant_name":"Ada"`) {
-					t.Errorf("metadata update body = %s, %v", body, err)
-				}
-				_, _ = io.WriteString(w, `{"id":"user_1"}`)
-			},
-		}))
+		users := &ClerkUsersMock{UpdateMetadataFunc: updated}
+		if in.clerkFails {
+			users.UpdateMetadataFunc = updateFails
+		}
+		s, db := newStore(t, users)
 		err := s.Save(context.Background(), "user_1", "Ada")
 		if (err != nil) != want.hasError {
 			t.Fatalf("Save() error = %v, wantError=%t", err, want.hasError)
+		}
+		calls := users.UpdateMetadataCalls()
+		if len(calls) != 1 || savedName(t, calls[0]) != "Ada" {
+			t.Fatalf("UpdateMetadata calls = %#v", calls)
 		}
 		if !want.hasError {
 			var name string
@@ -150,11 +176,7 @@ func TestStoreSave(t *testing.T) {
 
 func TestProfileHandler(t *testing.T) {
 	t.Run("Get returns the profile name", func(t *testing.T) {
-		s, _ := newStore(t, newClerkMux(t, clerkHandlers{
-			get: func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = io.WriteString(w, `{"id":"user_1","public_metadata":{"participant_name":"Ada"}}`)
-			},
-		}))
+		s, _ := newStore(t, &ClerkUsersMock{GetFunc: userWithMetadata(`{"participant_name":"Ada"}`)})
 		w := httptest.NewRecorder()
 		profile.Handler{Store: s}.Get(w, asUser(httptest.NewRequest(http.MethodGet, "/profile", nil)))
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"name":"Ada"`) {
@@ -162,11 +184,7 @@ func TestProfileHandler(t *testing.T) {
 		}
 	})
 	t.Run("Save persists and returns a trimmed name", func(t *testing.T) {
-		s, db := newStore(t, newClerkMux(t, clerkHandlers{
-			patch: func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = io.WriteString(w, `{"id":"user_1"}`)
-			},
-		}))
+		s, db := newStore(t, &ClerkUsersMock{UpdateMetadataFunc: updated})
 		w := httptest.NewRecorder()
 		profile.Handler{Store: s}.Save(w, asUser(httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(`{"name":"  Ada  "}`))))
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"name":"Ada"`) {
@@ -178,11 +196,7 @@ func TestProfileHandler(t *testing.T) {
 		}
 	})
 	t.Run("Get maps Clerk errors to bad gateway", func(t *testing.T) {
-		s, _ := newStore(t, newClerkMux(t, clerkHandlers{
-			get: func(w http.ResponseWriter, _ *http.Request) {
-				http.Error(w, "unavailable", http.StatusServiceUnavailable)
-			},
-		}))
+		s, _ := newStore(t, &ClerkUsersMock{GetFunc: clerkFails})
 		w := httptest.NewRecorder()
 		profile.Handler{Store: s}.Get(w, asUser(httptest.NewRequest(http.MethodGet, "/profile", nil)))
 		if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "profile_unavailable") {
@@ -200,9 +214,7 @@ func TestProfileHandler(t *testing.T) {
 		testx.NewCase("Save 101 Japanese characters", input{body: `{"name":"` + strings.Repeat("あ", 101) + `"}`}, want{status: http.StatusBadRequest}),
 		testx.NewCase("Save body over size limit", input{body: `{"name":"` + strings.Repeat("a", 4096) + `"}`}, want{status: http.StatusBadRequest}),
 	).Run(func(t *testing.T, in input, want want) {
-		s, _ := newStore(t, newClerkMux(t, clerkHandlers{
-			patch: func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"id":"user_1"}`) },
-		}))
+		s, _ := newStore(t, &ClerkUsersMock{UpdateMetadataFunc: updated})
 		w := httptest.NewRecorder()
 		profile.Handler{Store: s}.Save(w, asUser(httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(in.body))))
 		if w.Code != want.status {
@@ -210,11 +222,7 @@ func TestProfileHandler(t *testing.T) {
 		}
 	})
 	t.Run("Save maps Clerk errors to bad gateway", func(t *testing.T) {
-		s, _ := newStore(t, newClerkMux(t, clerkHandlers{
-			patch: func(w http.ResponseWriter, _ *http.Request) {
-				http.Error(w, "unavailable", http.StatusServiceUnavailable)
-			},
-		}))
+		s, _ := newStore(t, &ClerkUsersMock{UpdateMetadataFunc: updateFails})
 		w := httptest.NewRecorder()
 		profile.Handler{Store: s}.Save(w, asUser(httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(`{"name":"Ada"}`))))
 		if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "profile_unavailable") {

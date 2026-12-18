@@ -26,7 +26,7 @@ jobs:
       - &setup-pnpm
         uses: &setup-pnpm-action pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with: &setup-pnpm-with
-          version: 11.29.1
+          version: 12.30.1
       - &install-frontend
         id: frontend_dependencies
         run: &install-frontend-run pnpm install --frozen-lockfile
@@ -88,7 +88,12 @@ jobs:
       - name: Check generated Go files are up to date
         run: |
           go generate ./...
-          git diff --exit-code
+          # 書き換わった生成物だけでなく、commit し忘れた新しい生成物も見つける。
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --porcelain
+            git diff
+            exit 1
+          fi
         working-directory: backend
       - name: Run tests with coverage
         run: go test ./... -coverpkg=./... -coverprofile=coverage.out

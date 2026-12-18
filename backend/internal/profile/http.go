@@ -14,15 +14,26 @@ import (
 
 const metadataKey = "participant_name"
 
+// mimic v0.1.1 は -o で interface と同じディレクトリに出すと、-pkg profile_test でも出力先を profile と
+// 見なして修飾を落とすため、標準出力をリダイレクトする。mimic の版を上げるときに見直す。
+//go:generate sh -c "go tool mimic gen -pkg profile_test . ClerkUsers > mock_gen_test.go"
+
+// ClerkUsers is the part of the Clerk Backend API users client the store uses.
+// *clerkuser.Client satisfies it.
+type ClerkUsers interface {
+	Get(ctx context.Context, userID string) (*clerk.User, error)
+	UpdateMetadata(ctx context.Context, userID string, params *clerkuser.UpdateMetadataParams) (*clerk.User, error)
+}
+
 // Store treats Clerk public metadata as the source of truth. The D1 row is a
 // query projection so attendee pages can join names without per-row API calls.
 type Store struct {
-	users *clerkuser.Client
+	users ClerkUsers
 	db    *sql.DB
 }
 
-func NewStore(secret string, client *http.Client, db *sql.DB) *Store {
-	return &Store{users: clerkuser.NewClient(&clerk.ClientConfig{BackendConfig: clerk.BackendConfig{Key: &secret, HTTPClient: client}}), db: db}
+func NewStore(users ClerkUsers, db *sql.DB) *Store {
+	return &Store{users: users, db: db}
 }
 
 func (s *Store) Name(ctx context.Context, userID string) (string, error) {
