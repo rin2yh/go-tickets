@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { Result } from "@praha/byethrow";
 import type { Event, EventField, EventInput, EventSummary } from "../model/event";
 import { EventInputError } from "../model/event";
+import { TicketInputError, type TicketField } from "../model/ticket";
 
 export function fetchEvents(getToken: () => Promise<string | null>) {
   return Result.pipe(
@@ -88,11 +89,14 @@ export function createEvent(getToken: () => Promise<string | null>, input: Event
 
 interface ErrorDetail {
   fields?: readonly EventField[];
+  ticketFields?: readonly TicketField[];
   message: string;
 }
 
-function inputError({ fields, message }: ErrorDetail) {
-  return fields ? new EventInputError(fields, message) : new Error(message);
+function inputError({ fields, ticketFields, message }: ErrorDetail) {
+  if (fields) return new EventInputError(fields, message);
+  if (ticketFields) return new TicketInputError(ticketFields, message);
+  return new Error(message);
 }
 
 type EventBody = Record<string, string | number | null | undefined>;
@@ -114,6 +118,29 @@ function fieldErrorDetail(code: string | undefined, body: EventBody): ErrorDetai
       return { fields: ["endsAt"], message: "開催終了日時は開始日時より後にしてください" };
     case "invalid_publication_status":
       return { fields: ["publicationStatus"], message: "公開状態を選択してください" };
+    default:
+      return ticketFieldErrorDetail(code);
+  }
+}
+
+function ticketFieldErrorDetail(code: string | undefined): ErrorDetail | undefined {
+  switch (code) {
+    case "invalid_ticket_name":
+      return { ticketFields: ["name"], message: "チケット名は1〜200文字で入力してください" };
+    case "invalid_capacity":
+      return { ticketFields: ["capacity"], message: "定員は0以上で入力してください" };
+    case "capacity_below_reserved_or_invalid_event":
+      return { ticketFields: ["capacity"], message: "申込済み数を下回る定員には変更できません" };
+    case "invalid_registration_period":
+      return {
+        ticketFields: ["registrationEndsAt"],
+        message: "受付終了日時は受付開始日時より後にしてください",
+      };
+    case "invalid_registration_datetime":
+      return {
+        ticketFields: ["registrationStartsAt", "registrationEndsAt"],
+        message: "受付開始・終了日時を正しく入力してください",
+      };
     default:
       return undefined;
   }
@@ -234,12 +261,7 @@ export function saveEventChange(
 export function saveErrorMessage(code: string | undefined, body: EventBody = {}): ErrorDetail {
   const messages: Record<string, string> = {
     forbidden: "管理者権限がありません",
-    capacity_below_reserved_or_invalid_event: "申込済み数を下回る定員には変更できません",
-    invalid_ticket_name: "チケット名は1〜200文字で入力してください",
-    invalid_capacity: "定員は0以上で入力してください",
-    invalid_registration_datetime: "受付開始・終了日時を正しく入力してください",
     ticket_registration_period_required: "公開前に各チケットの受付開始・終了日時を設定してください",
-    invalid_registration_period: "受付終了日時は受付開始日時より後にしてください",
   };
   return (
     fieldErrorDetail(code, body) ?? {

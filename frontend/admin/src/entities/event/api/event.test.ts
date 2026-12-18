@@ -10,6 +10,7 @@ import {
   saveEventChange,
 } from "./event";
 import { EventInputError } from "../model/event";
+import { TicketInputError } from "../model/ticket";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -266,6 +267,29 @@ describe("event API field errors", () => {
       undefined,
       "イベントを作成できません",
     );
+  });
+});
+
+describe("ticket API field errors", () => {
+  it.each([
+    ["invalid_ticket_name", ["name"]],
+    ["invalid_capacity", ["capacity"]],
+    ["capacity_below_reserved_or_invalid_event", ["capacity"]],
+    ["invalid_registration_period", ["registrationEndsAt"]],
+    ["invalid_registration_datetime", ["registrationStartsAt", "registrationEndsAt"]],
+  ])("routes %s to the ticket fields %j", async (code, fields) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ error: code }, { status: 400 })),
+    );
+
+    const result = await saveEventChange(async () => null, "/api/ticket-types/9", "PUT", {});
+
+    expect(Result.isFailure(result)).toBe(true);
+    if (Result.isFailure(result)) {
+      expect(result.error).toBeInstanceOf(TicketInputError);
+      if (result.error instanceof TicketInputError) expect(result.error.fields).toEqual(fields);
+    }
   });
 });
 

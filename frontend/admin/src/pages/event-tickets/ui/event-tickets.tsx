@@ -23,15 +23,22 @@ import {
   CardHeader,
   CardTitle,
 } from "@go-tickets/ui/components/card";
+import { FieldError } from "@go-tickets/ui/components/field";
 import { Input } from "@go-tickets/ui/components/input";
 import { Label } from "@go-tickets/ui/components/label";
 import {
+  type TicketField,
+  type TicketFieldErrors,
   type TicketType,
+  type TicketTypeInput,
+  TICKET_NAME_MAX_LENGTH,
+  TicketInputError,
   buildEventQueryOptions,
   deleteErrorMessage,
   deleteTicketType,
   saveEventChange,
   useEvent,
+  validateTicketInput,
 } from "../../../entities/event";
 import { toLocal, toUTC } from "../../../shared/lib/datetime";
 
@@ -42,10 +49,45 @@ interface TicketForm {
   ends: string;
 }
 
+/** 既存の券種は id、新規作成フォームは "new" で、エラーをフォームごとに分けて持つ。 */
+type FormKey = number | "new";
+
+interface FormErrors {
+  fields: TicketFieldErrors;
+  form: string;
+}
+
+const noErrors: FormErrors = { fields: {}, form: "" };
+
+const fieldOf: Record<keyof TicketForm, TicketField> = {
+  name: "name",
+  capacity: "capacity",
+  starts: "registrationStartsAt",
+  ends: "registrationEndsAt",
+};
+
 interface Change {
+  key: FormKey;
   path: string;
   method: "PUT" | "POST";
-  body: Record<string, string | number | null>;
+  body: TicketTypeInput;
+}
+
+function toInput(value: TicketForm): TicketTypeInput {
+  return {
+    name: value.name,
+    capacity: value.capacity.trim() === "" ? Number.NaN : Number(value.capacity),
+    registration_starts_at: toUTC(value.starts),
+    registration_ends_at: toUTC(value.ends),
+  };
+}
+
+function errorsOf(error: Error): FormErrors {
+  if (!(error instanceof TicketInputError)) return { fields: {}, form: error.message };
+  return {
+    fields: Object.fromEntries(error.fields.map((field) => [field, error.message])),
+    form: "",
+  };
 }
 
 export function Tickets({ eventId }: { eventId: string }) {
@@ -71,8 +113,9 @@ export function Tickets({ eventId }: { eventId: string }) {
             ticket={ticket}
             value={value}
             busy={ticketSettings.busy}
-            onChange={(next) => ticketSettings.update(ticket.id, next)}
-            onSave={(next) => ticketSettings.save(ticket.id, next)}
+            errors={ticketSettings.errorsOf(ticket.id)}
+            onChange={(next, changed) => ticketSettings.update(ticket.id, next, changed)}
+            onSave={(next) => ticketSettings.save(ticket, next)}
             deleteBlocker={ticketSettings.deleteBlocker(ticket)}
             onDelete={() => ticketSettings.remove(ticket.id)}
           />
@@ -80,15 +123,11 @@ export function Tickets({ eventId }: { eventId: string }) {
       </div>
       <NewTicketForm
         value={newTicket.value}
+        errors={ticketSettings.errorsOf("new")}
         onChange={newTicket.update}
         onSubmit={newTicket.submit}
         busy={ticketSettings.busy}
       />
-      {saveState.error && (
-        <Alert className="mt-4" variant="destructive">
-          {saveState.error}
-        </Alert>
-      )}
       {saveState.notice && (
         <p className="mt-4 text-sm font-medium text-primary" role="status">
           {saveState.notice}
@@ -114,8 +153,19 @@ function useTicketSettings(eventId: string) {
     starts: "",
     ends: "",
   });
+  const [errors, setErrors] = useState<Partial<Record<FormKey, FormErrors>>>({});
   const [notice, setNotice] = useState("");
   const [refreshWarning, setRefreshWarning] = useState("");
+  const setFormErrors = (key: FormKey, next: FormErrors) =>
+    setErrors((current) => ({ ...current, [key]: next }));
+  const clearFieldError = (key: FormKey, changed: keyof TicketForm) =>
+    setErrors((current) => {
+      const formErrors = current[key] ?? noErrors;
+      return {
+        ...current,
+        [key]: { ...formErrors, fields: { ...formErrors.fields, [fieldOf[changed]]: undefined } },
+      };
+    });
   const refreshEvent = async () => {
     const refresh = await Result.try({
       try: async () => {
@@ -136,17 +186,20 @@ function useTicketSettings(eventId: string) {
   };
   const mutation = useMutation({
     mutationFn: async ({ path, method, body }: Change) =>
-      Result.unwrap(await saveEventChange(getToken, path, method, body)),
+      Result.unwrap(await saveEventChange(getToken, path, method, { ...body })),
+    onError: (error, change) => setFormErrors(change.key, errorsOf(error)),
     onSuccess: async (_, change) => {
       setNotice("変更を保存しました。");
       if (change.method === "POST") {
         updateNewTicket({ name: "", capacity: "0", starts: "", ends: "" });
+        setFormErrors("new", noErrors);
       }
       await refreshEvent();
     },
   });
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => Result.unwrap(await deleteTicketType(getToken, id)),
+    onError: (error, id) => setFormErrors(id, { fields: {}, form: error.message }),
     onSuccess: async (_, id) => {
       setNotice("チケット種別を削除しました。");
       setEditing(({ [id]: _removed, ...rest }) => rest);
@@ -163,42 +216,47 @@ function useTicketSettings(eventId: string) {
   const removeTicket = (id: number) => {
     setNotice("");
     setRefreshWarning("");
-    mutation.reset();
+    setFormErrors(id, noErrors);
     deleteMutation.mutate(id);
   };
-  const updateTicket = (id: number, value: TicketForm) =>
+  const updateTicket = (id: number, value: TicketForm, changed: keyof TicketForm) => {
     setEditing((current) => ({ ...current, [id]: value }));
-
-  const saveTicket = (id: number, value: TicketForm) => {
+    clearFieldError(id, changed);
+  };
+  const updateNewTicketField = (value: TicketForm, changed: keyof TicketForm) => {
+    updateNewTicket(value);
+    clearFieldError("new", changed);
+  };
+  /** 送信前に確かめ、通れば保存する。エラーはそのフォームにだけ出す。 */
+  const send = (change: Change, reserved: number) => {
     setNotice("");
     setRefreshWarning("");
-    deleteMutation.reset();
-    mutation.mutate({
-      path: `/api/ticket-types/${id}`,
-      method: "PUT",
-      body: {
-        name: value.name,
-        capacity: Number(value.capacity),
-        registration_starts_at: toUTC(value.starts),
-        registration_ends_at: toUTC(value.ends),
-      },
-    });
+    const fields = validateTicketInput(change.body, reserved);
+    setFormErrors(change.key, { fields, form: "" });
+    if (Object.keys(fields).length > 0) return;
+    mutation.mutate(change);
   };
+  const saveTicket = (ticket: TicketType, value: TicketForm) =>
+    send(
+      {
+        key: ticket.id,
+        path: `/api/ticket-types/${ticket.id}`,
+        method: "PUT",
+        body: toInput(value),
+      },
+      ticket.reserved,
+    );
   const createTicket = (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setNotice("");
-    setRefreshWarning("");
-    deleteMutation.reset();
-    mutation.mutate({
-      path: `/api/events/${event.id}/ticket-types`,
-      method: "POST",
-      body: {
-        name: newTicket.name,
-        capacity: Number(newTicket.capacity),
-        registration_starts_at: toUTC(newTicket.starts),
-        registration_ends_at: toUTC(newTicket.ends),
+    send(
+      {
+        key: "new",
+        path: `/api/events/${event.id}/ticket-types`,
+        method: "POST",
+        body: toInput(newTicket),
       },
-    });
+      0,
+    );
   };
 
   const tickets = event.ticket_types.map((ticket) => ({
@@ -220,21 +278,14 @@ function useTicketSettings(eventId: string) {
       save: saveTicket,
       remove: removeTicket,
       deleteBlocker,
+      errorsOf: (key: FormKey) => errors[key] ?? noErrors,
     },
     newTicket: {
       value: newTicket,
-      update: updateNewTicket,
+      update: updateNewTicketField,
       submit: createTicket,
     },
-    saveState: {
-      error: mutation.isError
-        ? mutation.error.message
-        : deleteMutation.isError
-          ? deleteMutation.error.message
-          : "",
-      notice,
-      refreshWarning,
-    },
+    saveState: { notice, refreshWarning },
   };
 }
 
@@ -242,6 +293,7 @@ function TicketEditor({
   ticket,
   value,
   busy,
+  errors,
   onChange,
   onSave,
   deleteBlocker,
@@ -250,13 +302,16 @@ function TicketEditor({
   ticket: TicketType;
   value: TicketForm;
   busy: boolean;
-  onChange: (value: TicketForm) => void;
+  errors: FormErrors;
+  onChange: (value: TicketForm, changed: keyof TicketForm) => void;
   onSave: (value: TicketForm) => void;
   deleteBlocker: string;
   onDelete: () => void;
 }) {
+  const id = (field: string) => `ticket-${field}-${ticket.id}`;
   return (
     <form
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         onSave(value);
@@ -271,46 +326,63 @@ function TicketEditor({
         </CardHeader>
         <CardContent>
           <div className="mx-auto grid w-full max-w-[720px] gap-5">
+            <FormAlert message={errors.form} />
             <div className="grid gap-2">
-              <Label htmlFor={`ticket-name-${ticket.id}`}>種別名</Label>
+              <Label htmlFor={id("name")}>種別名</Label>
               <Input
-                id={`ticket-name-${ticket.id}`}
+                id={id("name")}
+                aria-invalid={Boolean(errors.fields.name)}
+                aria-describedby={`${id("name")}-error`}
                 value={value.name}
-                maxLength={200}
+                maxLength={TICKET_NAME_MAX_LENGTH}
                 required
-                onChange={(e) => onChange({ ...value, name: e.target.value })}
+                onChange={(e) => onChange({ ...value, name: e.target.value }, "name")}
               />
+              <FieldError id={`${id("name")}-error`}>{errors.fields.name}</FieldError>
             </div>
             <div className="grid gap-2">
-              <Label htmlFor={`ticket-capacity-${ticket.id}`}>定員</Label>
+              <Label htmlFor={id("capacity")}>定員</Label>
               <Input
-                id={`ticket-capacity-${ticket.id}`}
+                id={id("capacity")}
+                aria-invalid={Boolean(errors.fields.capacity)}
+                aria-describedby={`${id("capacity")}-error`}
                 type="number"
                 min={ticket.reserved}
                 step="1"
                 value={value.capacity}
                 required
-                onChange={(e) => onChange({ ...value, capacity: e.target.value })}
+                onChange={(e) => onChange({ ...value, capacity: e.target.value }, "capacity")}
               />
+              <FieldError id={`${id("capacity")}-error`}>{errors.fields.capacity}</FieldError>
             </div>
             <div className="grid gap-5 md:grid-cols-2">
               <div className="grid min-w-0 gap-2">
-                <Label htmlFor={`ticket-starts-${ticket.id}`}>受付開始日時（JST）</Label>
+                <Label htmlFor={id("starts")}>受付開始日時（JST）</Label>
                 <Input
-                  id={`ticket-starts-${ticket.id}`}
+                  id={id("starts")}
+                  aria-invalid={Boolean(errors.fields.registrationStartsAt)}
+                  aria-describedby={`${id("starts")}-error`}
                   type="datetime-local"
                   value={value.starts}
-                  onChange={(e) => onChange({ ...value, starts: e.target.value })}
+                  onChange={(e) => onChange({ ...value, starts: e.target.value }, "starts")}
                 />
+                <FieldError id={`${id("starts")}-error`}>
+                  {errors.fields.registrationStartsAt}
+                </FieldError>
               </div>
               <div className="grid min-w-0 gap-2">
-                <Label htmlFor={`ticket-ends-${ticket.id}`}>受付終了日時（JST）</Label>
+                <Label htmlFor={id("ends")}>受付終了日時（JST）</Label>
                 <Input
-                  id={`ticket-ends-${ticket.id}`}
+                  id={id("ends")}
+                  aria-invalid={Boolean(errors.fields.registrationEndsAt)}
+                  aria-describedby={`${id("ends")}-error`}
                   type="datetime-local"
                   value={value.ends}
-                  onChange={(e) => onChange({ ...value, ends: e.target.value })}
+                  onChange={(e) => onChange({ ...value, ends: e.target.value }, "ends")}
                 />
+                <FieldError id={`${id("ends")}-error`}>
+                  {errors.fields.registrationEndsAt}
+                </FieldError>
               </div>
             </div>
             <div className="flex gap-2 pt-1">
@@ -327,6 +399,12 @@ function TicketEditor({
       </Card>
     </form>
   );
+}
+
+/** 項目に結び付かないエラーを、そのフォームの上に出す。 */
+function FormAlert({ message }: { message: string }) {
+  if (!message) return null;
+  return <Alert variant="destructive">{message}</Alert>;
 }
 
 function DeleteTicketType({
@@ -380,12 +458,14 @@ function DeleteTicketType({
 
 function NewTicketForm({
   value,
+  errors,
   onChange,
   onSubmit,
   busy,
 }: {
   value: TicketForm;
-  onChange: (value: TicketForm) => void;
+  errors: FormErrors;
+  onChange: (value: TicketForm, changed: keyof TicketForm) => void;
   onSubmit: (e: React.SubmitEvent<HTMLFormElement>) => void;
   busy: boolean;
 }) {
@@ -396,48 +476,63 @@ function NewTicketForm({
         <CardDescription>販売するチケットの名前と定員を設定します。</CardDescription>
       </CardHeader>
       <CardContent>
-        <form className="mx-auto grid w-full max-w-[720px] gap-5" onSubmit={onSubmit}>
+        <form className="mx-auto grid w-full max-w-[720px] gap-5" onSubmit={onSubmit} noValidate>
+          <FormAlert message={errors.form} />
           <div className="grid gap-2">
             <Label htmlFor="new-ticket-name">種別名</Label>
             <Input
               id="new-ticket-name"
+              aria-invalid={Boolean(errors.fields.name)}
+              aria-describedby="new-ticket-name-error"
               value={value.name}
-              maxLength={200}
+              maxLength={TICKET_NAME_MAX_LENGTH}
               required
-              onChange={(e) => onChange({ ...value, name: e.target.value })}
+              onChange={(e) => onChange({ ...value, name: e.target.value }, "name")}
             />
+            <FieldError id="new-ticket-name-error">{errors.fields.name}</FieldError>
           </div>
           <div className="grid gap-5 md:grid-cols-2">
             <div className="grid min-w-0 gap-2">
               <Label htmlFor="new-ticket-starts">受付開始日時（JST）</Label>
               <Input
                 id="new-ticket-starts"
+                aria-invalid={Boolean(errors.fields.registrationStartsAt)}
+                aria-describedby="new-ticket-starts-error"
                 type="datetime-local"
                 value={value.starts}
-                onChange={(e) => onChange({ ...value, starts: e.target.value })}
+                onChange={(e) => onChange({ ...value, starts: e.target.value }, "starts")}
               />
+              <FieldError id="new-ticket-starts-error">
+                {errors.fields.registrationStartsAt}
+              </FieldError>
             </div>
             <div className="grid min-w-0 gap-2">
               <Label htmlFor="new-ticket-ends">受付終了日時（JST）</Label>
               <Input
                 id="new-ticket-ends"
+                aria-invalid={Boolean(errors.fields.registrationEndsAt)}
+                aria-describedby="new-ticket-ends-error"
                 type="datetime-local"
                 value={value.ends}
-                onChange={(e) => onChange({ ...value, ends: e.target.value })}
+                onChange={(e) => onChange({ ...value, ends: e.target.value }, "ends")}
               />
+              <FieldError id="new-ticket-ends-error">{errors.fields.registrationEndsAt}</FieldError>
             </div>
           </div>
           <div className="grid gap-2">
             <Label htmlFor="new-ticket-capacity">定員</Label>
             <Input
               id="new-ticket-capacity"
+              aria-invalid={Boolean(errors.fields.capacity)}
+              aria-describedby="new-ticket-capacity-error"
               type="number"
               min="0"
               step="1"
               value={value.capacity}
               required
-              onChange={(e) => onChange({ ...value, capacity: e.target.value })}
+              onChange={(e) => onChange({ ...value, capacity: e.target.value }, "capacity")}
             />
+            <FieldError id="new-ticket-capacity-error">{errors.fields.capacity}</FieldError>
           </div>
           <div className="pt-1">
             <Button disabled={busy}>種別を作成</Button>
