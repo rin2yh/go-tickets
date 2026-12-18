@@ -3,7 +3,7 @@ go = "1.27.5"
 golangci-lint = "2.16.0"
 node = "26.7.0"
 pnpm = "11.5.1"
-"npm:wrangler" = "4.175.0"
+"npm:wrangler" = "4.176.0"
 
 [task_config]
 includes = [
