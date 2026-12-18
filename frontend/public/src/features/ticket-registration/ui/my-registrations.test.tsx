@@ -49,21 +49,22 @@ describe("自分の申込一覧", () => {
 
     renderList();
 
-    // 一覧が出るまでは軽い照会で待ち、ボタンは出てから一度だけ role で探す。ページ全体を role で
-    // 繰り返し探すと、高負荷のときに findBy の 1 秒のうちに数回しか探せずに時間切れになる。
+    // このテストでは要素を文字とタグで探し、role では探さない。ファイルで最初の role の照会は、
+    // 各要素の見え方（getComputedStyle）を初めて調べるため、高負荷では 1 回で 1〜2 秒かかり、
+    // 一連の流れが 5 秒の時間切れに近づく。ボタンの role での確かめは、同じファイルのほかのテストに残す。
     await screen.findByText("Event / General");
-    fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+    fireEvent.click(screen.getByText("キャンセル", { selector: "button" }));
 
     expect(
       await screen.findByText("通信に失敗しました。接続を確かめて、もう一度お試しください"),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "キャンセル" })).toBeNull();
+    expect(screen.queryByText("キャンセル", { selector: "button" })).toBeNull();
     expect(screen.queryByText("Event / General")).toBeNull();
     expect(
       screen.getByText("キャンセルしました。状態を更新できませんでした。再試行してください。"),
     ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+    fireEvent.click(screen.getByText("再試行", { selector: "button" }));
     expect(await screen.findByText("キャンセル済み")).toBeTruthy();
     expect(screen.queryByText(/状態を更新できませんでした/)).toBeNull();
     expect(historyRequests).toBe(3);
