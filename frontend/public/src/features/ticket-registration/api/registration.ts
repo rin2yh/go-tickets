@@ -125,6 +125,7 @@ function registrationError(status: number, code?: string) {
     sold_out: "このチケットは満席です。",
     duplicate_registration: "このチケットにはすでにお申し込み済みです。",
     event_unpublished: "このイベントは現在公開されていません。",
+    checked_in: "受付済みのためキャンセルできません。",
   };
   return (code && messages[code]) || `${status}: ${code ?? "request_failed"}`;
 }

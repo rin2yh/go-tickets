@@ -96,6 +96,7 @@ func TestCancelRegistrationHandler(t *testing.T) {
 	testx.NewTable[input, want](t,
 		testx.NewCase("uses authenticated user id", input{}, want{status: http.StatusOK}),
 		testx.NewCase("not found", input{store: fakeStore{cancelErr: ticket.ErrNotFound}}, want{status: http.StatusNotFound}),
+		testx.NewCase("checked in", input{store: fakeStore{cancelErr: ticket.ErrCheckedIn}}, want{status: http.StatusConflict}),
 	).Run(func(t *testing.T, in input, want want) {
 		store := &in.store
 		r := httptest.NewRequest(http.MethodPost, "/api/registrations/cancel", strings.NewReader(`{"ticket_type_id":1,"user_id":"user_Attacker"}`))

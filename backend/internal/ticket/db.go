@@ -21,6 +21,7 @@ var (
 	ErrTicketTypeNotFound     = errors.New("ticket_type_not_found")
 	ErrHasRegistrations       = errors.New("has_registrations")
 	ErrLastTicketOfPublished  = errors.New("last_ticket_of_published_event")
+	ErrCheckedIn              = errors.New("checked_in")
 )
 
 type Status struct {

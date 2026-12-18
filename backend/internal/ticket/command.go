@@ -90,6 +90,9 @@ func (s SQLCommand) Register(ctx context.Context, typeID int64, userID string) e
 func (s SQLCommand) Cancel(ctx context.Context, typeID int64, userID string) error {
 	result, err := s.DB.ExecContext(ctx, `UPDATE registrations SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE ticket_type_id = ? AND user_id = ? AND status = 'active'`, typeID, userID)
 	if err != nil {
+		if strings.Contains(err.Error(), "checked_in") {
+			return ErrCheckedIn
+		}
 		return fmt.Errorf("cancel: %w", err)
 	}
 	n, err := result.RowsAffected()

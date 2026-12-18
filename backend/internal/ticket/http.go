@@ -103,6 +103,8 @@ func (h *Handler) CancelRegistration(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "cancelled"})
 	case errors.Is(err, ErrNotFound):
 		httpx.WriteJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+	case errors.Is(err, ErrCheckedIn):
+		httpx.WriteJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	default:
 		httpx.WriteError(w, http.StatusInternalServerError, "database_error")
 	}

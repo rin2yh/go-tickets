@@ -84,6 +84,17 @@ describe("registration API", () => {
     });
   });
 
+  it("受付済みの申込をキャンセルできない理由を分かる文言で返す", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ error: "checked_in" }, { status: 409 })),
+    );
+
+    const result = await submitRegistration(async () => "token", "cancel", 7);
+
+    expect(result).toEqual(Result.fail(new Error("受付済みのためキャンセルできません。")));
+  });
+
   it("keeps the HTTP error when a failed response body is invalid JSON", async () => {
     vi.stubGlobal(
       "fetch",
