@@ -1,16 +1,19 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/go-jose/go-jose/v3"
 	"github.com/rin2yh/go-tickets/internal/test/store"
 	httpx "github.com/rin2yh/go-tickets/x/http"
@@ -186,13 +189,16 @@ func TestAdminOnly(t *testing.T) {
 		userID   string
 		closedDB bool
 	}
-	type want struct{ status int }
+	type want struct {
+		status int
+		body   string
+	}
 	testx.NewTable[input, want](t,
-		testx.NewCase("administrator", input{userID: "admin"}, want{http.StatusNoContent}),
-		testx.NewCase("regular user", input{userID: "user"}, want{http.StatusForbidden}),
-		testx.NewCase("unauthenticated", input{}, want{http.StatusUnauthorized}),
-		testx.NewCase("unauthenticated skips the lookup", input{closedDB: true}, want{http.StatusUnauthorized}),
-		testx.NewCase("lookup failure", input{userID: "admin", closedDB: true}, want{http.StatusInternalServerError}),
+		testx.NewCase("administrator", input{userID: "admin"}, want{status: http.StatusNoContent}),
+		testx.NewCase("regular user", input{userID: "user"}, want{http.StatusForbidden, `{"error":"forbidden"}` + "\n"}),
+		testx.NewCase("unauthenticated", input{}, want{http.StatusUnauthorized, `{"error":"unauthorized"}` + "\n"}),
+		testx.NewCase("unauthenticated skips the lookup", input{closedDB: true}, want{http.StatusUnauthorized, `{"error":"unauthorized"}` + "\n"}),
+		testx.NewCase("lookup failure", input{userID: "admin", closedDB: true}, want{http.StatusInternalServerError, `{"error":"database_error"}` + "\n"}),
 	).Run(func(t *testing.T, in input, want want) {
 		db := store.NewDB(t)
 		store.Seed(t, db)
@@ -209,8 +215,134 @@ func TestAdminOnly(t *testing.T) {
 		AdminOnly(db)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
 		})).ServeHTTP(w, r)
+		if w.Code != want.status || w.Body.String() != want.body {
+			t.Fatalf("response = %d %q, want %d %q", w.Code, w.Body.String(), want.status, want.body)
+		}
+	})
+}
+
+// 公開の読み取り（GET の /health・/api/auth/config・/api/events・/api/events/{id}）の外は、トークンが無ければ 401 を返す。
+func TestAuthenticatorRequiresTokenOutsidePublicReads(t *testing.T) {
+	type input struct{ method, path string }
+	type want struct{ status int }
+	testx.NewTable[input, want](t,
+		testx.NewCase("health accepts only GET", input{http.MethodPost, "/health"}, want{http.StatusUnauthorized}),
+		testx.NewCase("event list accepts only GET", input{http.MethodDelete, "/api/events"}, want{http.StatusUnauthorized}),
+		testx.NewCase("admin events", input{http.MethodGet, "/api/admin/events"}, want{http.StatusUnauthorized}),
+		testx.NewCase("profile", input{http.MethodGet, "/api/profile"}, want{http.StatusUnauthorized}),
+		testx.NewCase("unknown path", input{http.MethodGet, "/metrics"}, want{http.StatusUnauthorized}),
+		testx.NewCase("event detail without an ID", input{http.MethodGet, "/api/events/"}, want{http.StatusUnauthorized}),
+		testx.NewCase("event sub-resource", input{http.MethodGet, "/api/events/1/registrations"}, want{http.StatusUnauthorized}),
+	).Run(func(t *testing.T, in input, want want) {
+		authenticator, err := New("sk_test_unit", []string{"http://localhost:8787"}, http.DefaultClient, "http://127.0.0.1:0/v1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		authenticator.Wrap(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})).ServeHTTP(w, httptest.NewRequest(in.method, in.path, nil))
+		if w.Code != want.status {
+			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
+		}
+		if got := w.Header().Get("Content-Type"); got != "application/json" {
+			t.Errorf("Content-Type = %q, want application/json", got)
+		}
+		if got := w.Body.String(); got != `{"error":"unauthorized"}` {
+			t.Errorf("body = %q, want {\"error\":\"unauthorized\"}", got)
+		}
+	})
+}
+
+// Clerk の検証を素通しにして、Wrap が claims の主体と azp を自分でも確かめることを試す。
+func TestWrapChecksSessionClaims(t *testing.T) {
+	type input struct {
+		claims    *clerk.SessionClaims
+		hasClaims bool
+	}
+	type want struct {
+		status int
+		user   string
+	}
+	validClaims := func(subject, party string) *clerk.SessionClaims {
+		return &clerk.SessionClaims{
+			RegisteredClaims: clerk.RegisteredClaims{Subject: subject},
+			Claims:           clerk.Claims{AuthorizedParty: party},
+		}
+	}
+	testx.NewTable[input, want](t,
+		testx.NewCase("valid", input{claims: validClaims("user_Valid123", "http://localhost:8787"), hasClaims: true}, want{http.StatusNoContent, "user_Valid123"}),
+		testx.NewCase("missing claims", input{}, want{status: http.StatusUnauthorized}),
+		testx.NewCase("nil claims", input{hasClaims: true}, want{status: http.StatusUnauthorized}),
+		testx.NewCase("invalid subject", input{claims: validClaims("not-a-clerk-user", "http://localhost:8787"), hasClaims: true}, want{status: http.StatusUnauthorized}),
+		testx.NewCase("unknown authorized party", input{claims: validClaims("user_Valid123", "https://attacker.example"), hasClaims: true}, want{status: http.StatusUnauthorized}),
+	).Run(func(t *testing.T, in input, want want) {
+		authenticator := &Authenticator{
+			verify:          func(next http.Handler) http.Handler { return next },
+			authorizedParty: map[string]struct{}{"http://localhost:8787": {}},
+		}
+		r := httptest.NewRequest(http.MethodGet, "/api/registrations", nil)
+		if in.hasClaims {
+			r = r.WithContext(clerk.ContextWithSessionClaims(r.Context(), in.claims))
+		}
+		w := httptest.NewRecorder()
+		authenticator.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if got := httpx.UserID(r); got != want.user {
+				t.Errorf("authenticated user = %q, want %q", got, want.user)
+			}
+			w.WriteHeader(http.StatusNoContent)
+		})).ServeHTTP(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
 	})
+}
+
+// recordingTransport は、送り先を記録して JWKS を返す。外には出ない。
+type recordingTransport struct {
+	jwkSet []byte
+	hosts  []string
+}
+
+func (rt *recordingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	rt.hosts = append(rt.hosts, r.URL.Host)
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(bytes.NewReader(rt.jwkSet)),
+		Request:    r,
+	}, nil
+}
+
+func TestNewUsesClerkAPIByDefault(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyID := "auth-default-url-key"
+	jwkSet, err := json.Marshal(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: keyID, Algorithm: string(jose.RS256), Use: "sig"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := &recordingTransport{jwkSet: jwkSet}
+	authenticator, err := New("sk_test_default_url", []string{"http://localhost:8787"}, &http.Client{Transport: transport}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := signToken(t, key, keyID, map[string]any{
+		"iss": "https://sample.clerk.accounts.dev", "sub": "user_Valid123", "sid": "sess_test", "azp": "http://localhost:8787",
+		"iat": time.Now().Unix(), "nbf": time.Now().Add(-time.Second).Unix(), "exp": time.Now().Add(time.Minute).Unix(),
+	})
+	req := httptest.NewRequest(http.MethodGet, "/api/registrations", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	response := httptest.NewRecorder()
+	authenticator.Wrap(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})).ServeHTTP(response, req)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want %d: %s", response.Code, http.StatusNoContent, response.Body.String())
+	}
+	if len(transport.hosts) != 1 || transport.hosts[0] != "api.clerk.com" {
+		t.Fatalf("JWKS hosts = %q, want [api.clerk.com]", transport.hosts)
+	}
 }
