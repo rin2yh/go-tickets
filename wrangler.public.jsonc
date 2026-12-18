@@ -23,6 +23,10 @@
       "migrations_dir": "backend/migrations"
     }
   ],
+  // 04:00 JST: delete QR check-in token rows of key versions removed from CHECK_IN_TOKEN_KEYS.
+  "triggers": {
+    "crons": ["0 19 * * *"]
+  },
   "observability": {
     "enabled": true,
     "logs": {
