@@ -21,7 +21,7 @@ type Handler struct {
 }
 
 type ParticipantProfile interface {
-	Name(context.Context, string) (string, error)
+	Name(ctx context.Context, userID string) (string, error)
 }
 
 func NewHandler(queries Query, commands Command, profiles ParticipantProfile) *Handler {

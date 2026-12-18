@@ -1,6 +1,8 @@
 package ticket_test
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,19 +12,50 @@ import (
 	"testing"
 
 	"github.com/rin2yh/go-tickets/internal/auth"
-	"github.com/rin2yh/go-tickets/internal/event"
-	teststore "github.com/rin2yh/go-tickets/internal/test/store"
+	"github.com/rin2yh/go-tickets/internal/test/store"
 	"github.com/rin2yh/go-tickets/internal/ticket"
 	httpx "github.com/rin2yh/go-tickets/x/http"
 	"github.com/rin2yh/go-tickets/x/test"
 )
 
+// queryReturning は、どの読み取りも err を返す ticket.QueryMock を返す。券種の状況は申込 1 件で満席、
+// 自分の申込は有効な 1 件、管理者の申込一覧は空。
+func queryReturning(err error) *ticket.QueryMock {
+	return &ticket.QueryMock{
+		StatusFunc: func(_ context.Context, typeID int64) (ticket.Status, error) {
+			return ticket.Status{TicketTypeID: typeID, Capacity: 1, Reserved: 1}, err
+		},
+		RegistrationsFunc: func(context.Context, string) ([]ticket.Registration, error) {
+			return []ticket.Registration{{TicketTypeID: 1, EventName: "event", TicketName: "ticket", Status: "active"}}, err
+		},
+		AdminRegistrationsFunc: func(context.Context, int64, string, string, int) (ticket.RegistrationPage, error) {
+			return ticket.RegistrationPage{Items: []ticket.AdminRegistration{}}, err
+		},
+	}
+}
+
+// commandReturning は、どの書き込みも err を返す ticket.CommandMock を返す。作成した券種の ID は 2。
+func commandReturning(err error) *ticket.CommandMock {
+	return &ticket.CommandMock{
+		RegisterFunc:         func(context.Context, int64, string) error { return err },
+		CancelFunc:           func(context.Context, int64, string) error { return err },
+		CreateTicketTypeFunc: func(context.Context, int64, ticket.TicketTypeInput) (int64, error) { return 2, err },
+		UpdateTicketTypeFunc: func(context.Context, int64, ticket.TicketTypeInput) error { return err },
+		DeleteTicketTypeFunc: func(context.Context, int64) error { return err },
+	}
+}
+
+// profileReturning は、参加者名として name と err を返す ticket.ParticipantProfileMock を返す。
+func profileReturning(name string, err error) *ticket.ParticipantProfileMock {
+	return &ticket.ParticipantProfileMock{
+		NameFunc: func(context.Context, string) (string, error) { return name, err },
+	}
+}
+
 func TestPublicHandler(t *testing.T) {
 	type input struct{ path string }
 	type want struct{ status int }
 	testx.NewTable[input, want](t,
-		testx.NewCase("events are public", input{path: "/api/events"}, want{status: http.StatusOK}),
-		testx.NewCase("event detail is public", input{path: "/api/events/1"}, want{status: http.StatusOK}),
 		testx.NewCase("Clerk config is public", input{path: "/api/auth/config"}, want{status: http.StatusOK}),
 		testx.NewCase("my registrations", input{path: "/api/registrations"}, want{status: http.StatusOK}),
 		testx.NewCase("legacy registrations path is gone", input{path: "/registrations"}, want{status: http.StatusNotFound}),
@@ -30,7 +63,7 @@ func TestPublicHandler(t *testing.T) {
 		r := httptest.NewRequest(http.MethodGet, in.path, nil)
 		r = asUser(r, "user_Authenticated")
 		w := httptest.NewRecorder()
-		testPublicMux(&fakeStore{}).ServeHTTP(w, r)
+		testPublicMux(queryReturning(nil), commandReturning(nil)).ServeHTTP(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -39,25 +72,25 @@ func TestPublicHandler(t *testing.T) {
 
 func TestRegisterHandler(t *testing.T) {
 	type input struct {
-		body  string
-		store fakeStore
+		body string
+		err  error
 	}
 	type want struct{ status int }
 	testx.NewTable[input, want](t,
 		testx.NewCase("ignores body user id", input{body: `{"ticket_type_id":1,"user_id":"user_Attacker"}`}, want{status: http.StatusCreated}),
-		testx.NewCase("sold out", input{body: `{"ticket_type_id":1}`, store: fakeStore{registerErr: ticket.ErrSoldOut}}, want{status: http.StatusConflict}),
-		testx.NewCase("duplicate", input{body: `{"ticket_type_id":1}`, store: fakeStore{registerErr: ticket.ErrDuplicate}}, want{status: http.StatusConflict}),
+		testx.NewCase("sold out", input{body: `{"ticket_type_id":1}`, err: ticket.ErrSoldOut}, want{status: http.StatusConflict}),
+		testx.NewCase("duplicate", input{body: `{"ticket_type_id":1}`, err: ticket.ErrDuplicate}, want{status: http.StatusConflict}),
 	).Run(func(t *testing.T, in input, want want) {
-		store := &in.store
+		command := commandReturning(in.err)
 		r := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(in.body))
 		r = asUser(r, "user_Authenticated")
 		w := httptest.NewRecorder()
-		testPublicMux(store).ServeHTTP(w, r)
+		testPublicMux(queryReturning(nil), command).ServeHTTP(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
-		if store.registeredUser != "user_Authenticated" {
-			t.Fatalf("registered user = %q", store.registeredUser)
+		if calls := command.RegisterCalls(); len(calls) != 1 || calls[0].UserID != "user_Authenticated" || calls[0].TypeID != 1 {
+			t.Fatalf("Register calls = %+v", calls)
 		}
 	})
 }
@@ -72,7 +105,8 @@ func TestPublicHandlerInvalidRequestBodies(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, in.path, strings.NewReader(`{`))
 		r = asUser(r, "user_Authenticated")
 		w := httptest.NewRecorder()
-		testPublicMux(&fakeStore{}).ServeHTTP(w, r)
+		// 本文の解析で止まるので Command は呼ばれない（呼ばれると生成物が panic する）。
+		testPublicMux(&ticket.QueryMock{}, &ticket.CommandMock{}).ServeHTTP(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d", w.Code, want.status)
 		}
@@ -91,25 +125,24 @@ func TestPublicHandlerInvalidRequestBodies(t *testing.T) {
 }
 
 func TestCancelRegistrationHandler(t *testing.T) {
-	type input struct {
-		store fakeStore
-	}
+	type input struct{ err error }
 	type want struct{ status int }
 	testx.NewTable[input, want](t,
 		testx.NewCase("uses authenticated user id", input{}, want{status: http.StatusOK}),
-		testx.NewCase("not found", input{store: fakeStore{cancelErr: ticket.ErrNotFound}}, want{status: http.StatusNotFound}),
-		testx.NewCase("checked in", input{store: fakeStore{cancelErr: ticket.ErrCheckedIn}}, want{status: http.StatusConflict}),
+		testx.NewCase("not found", input{err: ticket.ErrNotFound}, want{status: http.StatusNotFound}),
+		testx.NewCase("checked in", input{err: ticket.ErrCheckedIn}, want{status: http.StatusConflict}),
+		testx.NewCase("database error", input{err: errors.New("db")}, want{status: http.StatusInternalServerError}),
 	).Run(func(t *testing.T, in input, want want) {
-		store := &in.store
+		command := commandReturning(in.err)
 		r := httptest.NewRequest(http.MethodPost, "/api/registrations/cancel", strings.NewReader(`{"ticket_type_id":1,"user_id":"user_Attacker"}`))
 		r = asUser(r, "user_Authenticated")
 		w := httptest.NewRecorder()
-		testPublicMux(store).ServeHTTP(w, r)
+		testPublicMux(queryReturning(nil), command).ServeHTTP(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
-		if store.cancelledUser != "user_Authenticated" {
-			t.Fatalf("cancelled user = %q", store.cancelledUser)
+		if calls := command.CancelCalls(); len(calls) != 1 || calls[0].UserID != "user_Authenticated" || calls[0].TypeID != 1 {
+			t.Fatalf("Cancel calls = %+v", calls)
 		}
 	})
 }
@@ -117,48 +150,31 @@ func TestCancelRegistrationHandler(t *testing.T) {
 func TestRegisterHandlerUnauthenticated(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(`{"ticket_type_id":1,"user_id":"user_Forged"}`))
 	w := httptest.NewRecorder()
-	testPublicMux(&fakeStore{}).ServeHTTP(w, r)
+	testPublicMux(&ticket.QueryMock{}, &ticket.CommandMock{}).ServeHTTP(w, r)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", w.Code)
 	}
 }
 
-func TestRegisterHandlerRequiresParticipantName(t *testing.T) {
-	h := ticket.NewHandler(&fakeStore{}, &fakeStore{}, fakeParticipantProfile{})
-	mux := http.NewServeMux()
-	mux.Handle("POST /api/registrations", auth.Authenticated(http.HandlerFunc(h.Register)))
-	req := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(`{"ticket_type_id":1}`))
-	req = asUser(req, "user_Authenticated")
-	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, req)
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "participant_name_required") {
-		t.Fatalf("response = %d %s", w.Code, w.Body.String())
-	}
-}
-
 func TestAdminHandler(t *testing.T) {
 	type input struct {
-		path  string
-		store fakeStore
+		path, user string
+		err        error
 	}
 	type want struct {
 		status int
 		code   string
 	}
 	testx.NewTable[input, want](t,
-		testx.NewCase("admin events are restricted", input{path: "/api/admin/events", store: fakeStore{admin: true}}, want{status: http.StatusOK}),
-		testx.NewCase("admin events reject regular users", input{path: "/api/admin/events"}, want{status: http.StatusForbidden}),
-		testx.NewCase("invalid ticket type id", input{path: "/api/ticket-types/nope/status", store: fakeStore{admin: true}}, want{status: http.StatusBadRequest, code: "invalid_ticket_type_id"}),
-		testx.NewCase("non-positive ticket type id", input{path: "/api/ticket-types/0/status", store: fakeStore{admin: true}}, want{status: http.StatusBadRequest, code: "invalid_ticket_type_id"}),
-		testx.NewCase("database error", input{path: "/api/ticket-types/1/status", store: fakeStore{admin: true, statusErr: errors.New("db")}}, want{status: http.StatusInternalServerError}),
-		testx.NewCase("general user", input{path: "/api/ticket-types/1/status"}, want{status: http.StatusForbidden}),
-		testx.NewCase("administrator lookup error", input{path: "/api/ticket-types/1/status", store: fakeStore{adminLookupFails: true}}, want{status: http.StatusInternalServerError}),
+		testx.NewCase("invalid ticket type id", input{path: "/api/ticket-types/nope/status", user: "user_admin"}, want{status: http.StatusBadRequest, code: "invalid_ticket_type_id"}),
+		testx.NewCase("non-positive ticket type id", input{path: "/api/ticket-types/0/status", user: "user_admin"}, want{status: http.StatusBadRequest, code: "invalid_ticket_type_id"}),
+		testx.NewCase("database error", input{path: "/api/ticket-types/1/status", user: "user_admin", err: errors.New("db")}, want{status: http.StatusInternalServerError}),
+		testx.NewCase("general user", input{path: "/api/ticket-types/1/status", user: "user_regular"}, want{status: http.StatusForbidden}),
 	).Run(func(t *testing.T, in input, want want) {
-		store := &in.store
 		r := httptest.NewRequest(http.MethodGet, in.path, nil)
-		r = asUser(r, "user_admin")
+		r = asUser(r, in.user)
 		w := httptest.NewRecorder()
-		testAdminMux(t, store).ServeHTTP(w, r)
+		testAdminMux(t, adminDB(t), queryReturning(in.err), commandReturning(nil)).ServeHTTP(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d", w.Code, want.status)
 		}
@@ -168,44 +184,47 @@ func TestAdminHandler(t *testing.T) {
 	})
 
 	legacy := httptest.NewRecorder()
-	testAdminMux(t, &fakeStore{admin: true}).ServeHTTP(legacy, httptest.NewRequest(http.MethodGet, "/ticket-types/1/status", nil))
+	testAdminMux(t, adminDB(t), queryReturning(nil), commandReturning(nil)).ServeHTTP(legacy, asUser(httptest.NewRequest(http.MethodGet, "/ticket-types/1/status", nil), "user_admin"))
 	if legacy.Code != http.StatusNotFound {
 		t.Fatalf("legacy status path = %d, want %d", legacy.Code, http.StatusNotFound)
 	}
 
-	type statusInput struct {
-		path  string
-		store fakeStore
-	}
+	type statusInput struct{ path string }
 	type statusWant struct {
 		status   int
 		ticketID int64
 	}
 	testx.NewTable[statusInput, statusWant](t,
-		testx.NewCase("admin status", statusInput{path: "/api/ticket-types/1/status", store: fakeStore{admin: true}}, statusWant{status: http.StatusOK, ticketID: 1}),
-		testx.NewCase("requested type id", statusInput{path: "/api/ticket-types/2/status", store: fakeStore{admin: true}}, statusWant{status: http.StatusOK, ticketID: 2}),
+		testx.NewCase("admin status", statusInput{path: "/api/ticket-types/1/status"}, statusWant{status: http.StatusOK, ticketID: 1}),
+		testx.NewCase("requested type id", statusInput{path: "/api/ticket-types/2/status"}, statusWant{status: http.StatusOK, ticketID: 2}),
 	).Run(func(t *testing.T, in statusInput, want statusWant) {
-		store := &in.store
+		query := queryReturning(nil)
 		r := httptest.NewRequest(http.MethodGet, in.path, nil)
 		r = asUser(r, "user_admin")
 		w := httptest.NewRecorder()
-		testAdminMux(t, store).ServeHTTP(w, r)
+		testAdminMux(t, adminDB(t), query, commandReturning(nil)).ServeHTTP(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d", w.Code, want.status)
 		}
 		var status ticket.Status
-		if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil || status.Reserved != 1 {
+		if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil || status.Reserved != 1 || status.TicketTypeID != want.ticketID {
 			t.Fatalf("status body: %s: %v", w.Body.String(), err)
 		}
-		if store.statusID != want.ticketID || status.TicketTypeID != want.ticketID {
-			t.Fatalf("status queried id = %d, response id = %d", store.statusID, status.TicketTypeID)
+		if calls := query.StatusCalls(); len(calls) != 1 || calls[0].TypeID != want.ticketID {
+			t.Fatalf("Status calls = %+v", calls)
+		}
+	})
+	t.Run("administrator lookup error", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		testAdminMux(t, closedDB(t), &ticket.QueryMock{}, &ticket.CommandMock{}).ServeHTTP(w, asUser(httptest.NewRequest(http.MethodGet, "/api/ticket-types/1/status", nil), "user_admin"))
+		if w.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500", w.Code)
 		}
 	})
 	t.Run("unauthenticated", func(t *testing.T) {
 		// 判定の DB を閉じておく。認証より先に管理者の判定が走れば 500 になる。
-		store := &fakeStore{adminLookupFails: true}
 		w := httptest.NewRecorder()
-		testAdminMux(t, store).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/ticket-types/1/status", nil))
+		testAdminMux(t, closedDB(t), &ticket.QueryMock{}, &ticket.CommandMock{}).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/ticket-types/1/status", nil))
 		if w.Code != http.StatusUnauthorized {
 			t.Fatalf("status = %d, want 401", w.Code)
 		}
@@ -214,8 +233,8 @@ func TestAdminHandler(t *testing.T) {
 
 func TestAdminRegistrationsHandler(t *testing.T) {
 	type input struct {
-		path  string
-		store fakeStore
+		path string
+		err  error
 	}
 	type want struct {
 		status       int
@@ -225,23 +244,26 @@ func TestAdminRegistrationsHandler(t *testing.T) {
 		ticket       string
 	}
 	testx.NewTable[input, want](t,
-		testx.NewCase("defaults page and filters", input{path: "/api/admin/events/7/registrations", store: fakeStore{admin: true}}, want{status: http.StatusOK, page: 1, eventID: 7}),
-		testx.NewCase("forwards filters and page", input{path: "/api/admin/events/7/registrations?status=cancelled&ticket=12&page=3", store: fakeStore{admin: true}}, want{status: http.StatusOK, page: 3, eventID: 7, filterStatus: "cancelled", ticket: "12"}),
-		testx.NewCase("rejects invalid event id", input{path: "/api/admin/events/0/registrations", store: fakeStore{admin: true}}, want{status: http.StatusBadRequest}),
-		testx.NewCase("rejects nonnumeric page", input{path: "/api/admin/events/7/registrations?page=abc", store: fakeStore{admin: true}}, want{status: http.StatusBadRequest}),
-		testx.NewCase("rejects page below one", input{path: "/api/admin/events/7/registrations?page=0", store: fakeStore{admin: true}}, want{status: http.StatusBadRequest}),
-		testx.NewCase("reports query errors", input{path: "/api/admin/events/7/registrations", store: fakeStore{admin: true, adminRegistrationsErr: errors.New("db")}}, want{status: http.StatusInternalServerError}),
+		testx.NewCase("defaults page and filters", input{path: "/api/admin/events/7/registrations"}, want{status: http.StatusOK, page: 1, eventID: 7}),
+		testx.NewCase("forwards filters and page", input{path: "/api/admin/events/7/registrations?status=cancelled&ticket=12&page=3"}, want{status: http.StatusOK, page: 3, eventID: 7, filterStatus: "cancelled", ticket: "12"}),
+		testx.NewCase("rejects invalid event id", input{path: "/api/admin/events/0/registrations"}, want{status: http.StatusBadRequest}),
+		testx.NewCase("rejects nonnumeric page", input{path: "/api/admin/events/7/registrations?page=abc"}, want{status: http.StatusBadRequest}),
+		testx.NewCase("rejects page below one", input{path: "/api/admin/events/7/registrations?page=0"}, want{status: http.StatusBadRequest}),
+		testx.NewCase("reports query errors", input{path: "/api/admin/events/7/registrations", err: errors.New("db")}, want{status: http.StatusInternalServerError}),
 	).Run(func(t *testing.T, in input, want want) {
-		store := &in.store
+		query := queryReturning(in.err)
 		req := httptest.NewRequest(http.MethodGet, in.path, nil)
 		req = asUser(req, "user_admin")
 		w := httptest.NewRecorder()
-		testAdminMux(t, store).ServeHTTP(w, req)
+		testAdminMux(t, adminDB(t), query, commandReturning(nil)).ServeHTTP(w, req)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
-		if want.status == http.StatusOK && (store.registrationsEventID != want.eventID || store.registrationsPage != want.page || store.registrationsStatus != want.filterStatus || store.registrationsTicket != want.ticket) {
-			t.Fatalf("query args = event %d, status %q, ticket %q, page %d", store.registrationsEventID, store.registrationsStatus, store.registrationsTicket, store.registrationsPage)
+		if want.status != http.StatusOK {
+			return
+		}
+		if calls := query.AdminRegistrationsCalls(); len(calls) != 1 || calls[0].EventID != want.eventID || calls[0].Page != want.page || calls[0].Status != want.filterStatus || calls[0].TicketID != want.ticket {
+			t.Fatalf("AdminRegistrations calls = %+v", calls)
 		}
 	})
 }
@@ -259,11 +281,10 @@ func TestRegisterCommandErrors(t *testing.T) {
 		testx.NewCase("ticket type deleted concurrently", input{err: ticket.ErrTicketTypeNotFound}, want{status: http.StatusNotFound}),
 		testx.NewCase("unexpected database error", input{err: errors.New("db")}, want{status: http.StatusInternalServerError}),
 	).Run(func(t *testing.T, in input, want want) {
-		store := &fakeStore{registerErr: in.err}
 		req := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(`{"ticket_type_id":1}`))
 		req = asUser(req, "user_1")
 		w := httptest.NewRecorder()
-		testPublicMux(store).ServeHTTP(w, req)
+		testPublicMux(queryReturning(nil), commandReturning(in.err)).ServeHTTP(w, req)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -272,56 +293,49 @@ func TestRegisterCommandErrors(t *testing.T) {
 
 func TestAdminTicketMutationErrors(t *testing.T) {
 	type input struct {
-		method, path, body string
-		store              fakeStore
+		method, path string
+		err          error
 	}
 	type want struct{ status int }
 	testx.NewTable[input, want](t,
-		testx.NewCase("create rejects foreign key", input{method: http.MethodPost, path: "/api/events/1/ticket-types", body: `{"name":"General","capacity":1}`, store: fakeStore{admin: true, createTicketTypeErr: errors.New("FOREIGN KEY constraint failed")}}, want{status: http.StatusNotFound}),
-		testx.NewCase("create rejects invalid registration period", input{method: http.MethodPost, path: "/api/events/1/ticket-types", body: `{"name":"General","capacity":1}`, store: fakeStore{admin: true, createTicketTypeErr: errors.New("invalid_registration_period")}}, want{status: http.StatusBadRequest}),
-		testx.NewCase("create maps capacity constraint", input{method: http.MethodPost, path: "/api/events/1/ticket-types", body: `{"name":"General","capacity":1}`, store: fakeStore{admin: true, createTicketTypeErr: errors.New("CHECK constraint failed")}}, want{status: http.StatusConflict}),
-		testx.NewCase("update maps missing ticket type", input{method: http.MethodPut, path: "/api/ticket-types/1", body: `{"name":"General","capacity":1}`, store: fakeStore{admin: true, updateTicketTypeErr: ticket.ErrNotFound}}, want{status: http.StatusNotFound}),
-		testx.NewCase("update reports database failure", input{method: http.MethodPut, path: "/api/ticket-types/1", body: `{"name":"General","capacity":1}`, store: fakeStore{admin: true, updateTicketTypeErr: errors.New("db")}}, want{status: http.StatusInternalServerError}),
+		testx.NewCase("create rejects foreign key", input{method: http.MethodPost, path: "/api/events/1/ticket-types", err: errors.New("FOREIGN KEY constraint failed")}, want{status: http.StatusNotFound}),
+		testx.NewCase("create rejects invalid registration period", input{method: http.MethodPost, path: "/api/events/1/ticket-types", err: errors.New("invalid_registration_period")}, want{status: http.StatusBadRequest}),
+		testx.NewCase("create maps capacity constraint", input{method: http.MethodPost, path: "/api/events/1/ticket-types", err: errors.New("CHECK constraint failed")}, want{status: http.StatusConflict}),
+		testx.NewCase("update maps missing ticket type", input{method: http.MethodPut, path: "/api/ticket-types/1", err: ticket.ErrNotFound}, want{status: http.StatusNotFound}),
+		testx.NewCase("update reports database failure", input{method: http.MethodPut, path: "/api/ticket-types/1", err: errors.New("db")}, want{status: http.StatusInternalServerError}),
 	).Run(func(t *testing.T, in input, want want) {
-		req := httptest.NewRequest(in.method, in.path, strings.NewReader(in.body))
+		req := httptest.NewRequest(in.method, in.path, strings.NewReader(`{"name":"General","capacity":1}`))
 		req = asUser(req, "user_admin")
 		w := httptest.NewRecorder()
-		testAdminMux(t, &in.store).ServeHTTP(w, req)
+		testAdminMux(t, adminDB(t), queryReturning(nil), commandReturning(in.err)).ServeHTTP(w, req)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
 	})
 }
 
-func TestAdminDeleteHandlers(t *testing.T) {
+func TestAdminDeleteTicketTypeHandler(t *testing.T) {
 	type input struct {
 		path, user string
-		store      fakeStore
+		err        error
 	}
 	type want struct {
 		status int
 		code   string
 	}
 	testx.NewTable[input, want](t,
-		testx.NewCase("event deleted", input{path: "/api/events/1", user: "user_admin", store: fakeStore{admin: true}}, want{status: http.StatusNoContent}),
-		testx.NewCase("event rejects regular user", input{path: "/api/events/1", user: "user_regular"}, want{status: http.StatusForbidden, code: "forbidden"}),
-		testx.NewCase("event already deleted", input{path: "/api/events/1", user: "user_admin", store: fakeStore{admin: true, deleteEventErr: event.ErrNotFound}}, want{status: http.StatusNotFound, code: "not_found"}),
-		testx.NewCase("event published", input{path: "/api/events/1", user: "user_admin", store: fakeStore{admin: true, deleteEventErr: event.ErrPublished}}, want{status: http.StatusConflict, code: "event_published"}),
-		testx.NewCase("event has registrations", input{path: "/api/events/1", user: "user_admin", store: fakeStore{admin: true, deleteEventErr: event.ErrHasRegistrations}}, want{status: http.StatusConflict, code: "has_registrations"}),
-		testx.NewCase("event database error", input{path: "/api/events/1", user: "user_admin", store: fakeStore{admin: true, deleteEventErr: errors.New("db")}}, want{status: http.StatusInternalServerError, code: "database_error"}),
-		testx.NewCase("event invalid id", input{path: "/api/events/nope", user: "user_admin", store: fakeStore{admin: true}}, want{status: http.StatusBadRequest, code: "invalid_event_id"}),
-		testx.NewCase("ticket type deleted", input{path: "/api/ticket-types/1", user: "user_admin", store: fakeStore{admin: true}}, want{status: http.StatusNoContent}),
+		testx.NewCase("ticket type deleted", input{path: "/api/ticket-types/1", user: "user_admin"}, want{status: http.StatusNoContent}),
 		testx.NewCase("ticket type rejects regular user", input{path: "/api/ticket-types/1", user: "user_regular"}, want{status: http.StatusForbidden, code: "forbidden"}),
-		testx.NewCase("ticket type already deleted", input{path: "/api/ticket-types/1", user: "user_admin", store: fakeStore{admin: true, deleteTicketTypeErr: ticket.ErrTicketTypeNotFound}}, want{status: http.StatusNotFound, code: "not_found"}),
-		testx.NewCase("ticket type has registrations", input{path: "/api/ticket-types/1", user: "user_admin", store: fakeStore{admin: true, deleteTicketTypeErr: ticket.ErrHasRegistrations}}, want{status: http.StatusConflict, code: "has_registrations"}),
-		testx.NewCase("last ticket type of published event", input{path: "/api/ticket-types/1", user: "user_admin", store: fakeStore{admin: true, deleteTicketTypeErr: ticket.ErrLastTicketOfPublished}}, want{status: http.StatusConflict, code: "last_ticket_of_published_event"}),
-		testx.NewCase("ticket type database error", input{path: "/api/ticket-types/1", user: "user_admin", store: fakeStore{admin: true, deleteTicketTypeErr: errors.New("db")}}, want{status: http.StatusInternalServerError, code: "database_error"}),
-		testx.NewCase("ticket type invalid id", input{path: "/api/ticket-types/0", user: "user_admin", store: fakeStore{admin: true}}, want{status: http.StatusBadRequest, code: "invalid_ticket_type_id"}),
+		testx.NewCase("ticket type already deleted", input{path: "/api/ticket-types/1", user: "user_admin", err: ticket.ErrTicketTypeNotFound}, want{status: http.StatusNotFound, code: "not_found"}),
+		testx.NewCase("ticket type has registrations", input{path: "/api/ticket-types/1", user: "user_admin", err: ticket.ErrHasRegistrations}, want{status: http.StatusConflict, code: "has_registrations"}),
+		testx.NewCase("last ticket type of published event", input{path: "/api/ticket-types/1", user: "user_admin", err: ticket.ErrLastTicketOfPublished}, want{status: http.StatusConflict, code: "last_ticket_of_published_event"}),
+		testx.NewCase("ticket type database error", input{path: "/api/ticket-types/1", user: "user_admin", err: errors.New("db")}, want{status: http.StatusInternalServerError, code: "database_error"}),
+		testx.NewCase("ticket type invalid id", input{path: "/api/ticket-types/0", user: "user_admin"}, want{status: http.StatusBadRequest, code: "invalid_ticket_type_id"}),
 	).Run(func(t *testing.T, in input, want want) {
 		req := httptest.NewRequest(http.MethodDelete, in.path, nil)
 		req = asUser(req, in.user)
 		w := httptest.NewRecorder()
-		testAdminMux(t, &in.store).ServeHTTP(w, req)
+		testAdminMux(t, adminDB(t), queryReturning(nil), commandReturning(in.err)).ServeHTTP(w, req)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -346,7 +360,7 @@ func TestTicketTypeNameLengthCountsCharacters(t *testing.T) {
 		req := httptest.NewRequest(in.method, in.path, strings.NewReader(`{"name":"`+in.name+`","capacity":1}`))
 		req = asUser(req, "user_admin")
 		w := httptest.NewRecorder()
-		testAdminMux(t, &fakeStore{admin: true}).ServeHTTP(w, req)
+		testAdminMux(t, adminDB(t), queryReturning(nil), commandReturning(nil)).ServeHTTP(w, req)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -368,6 +382,7 @@ func TestTicketTypeInputErrorCodes(t *testing.T) {
 		testx.NewCase("registration end not after start", input{`{"name":"General","capacity":1,"registration_starts_at":"2027-01-02T00:00:00Z","registration_ends_at":"2027-01-01T00:00:00Z"}`}, want{"invalid_registration_period"}),
 		testx.NewCase("name is checked before capacity", input{`{"name":"","capacity":-1}`}, want{"invalid_ticket_name"}),
 		testx.NewCase("capacity is checked before datetime", input{`{"name":"General","capacity":-1,"registration_starts_at":"tomorrow"}`}, want{"invalid_capacity"}),
+		testx.NewCase("equal registration datetime boundary", input{`{"name":"General","capacity":1,"registration_starts_at":"2027-01-01T00:00:00.000Z","registration_ends_at":"2027-01-01T00:00:00Z"}`}, want{"invalid_registration_period"}),
 	}
 	for _, target := range []struct{ method, path string }{
 		{http.MethodPost, "/api/events/1/ticket-types"},
@@ -378,7 +393,8 @@ func TestTicketTypeInputErrorCodes(t *testing.T) {
 				req := httptest.NewRequest(target.method, target.path, strings.NewReader(in.body))
 				req = asUser(req, "user_admin")
 				w := httptest.NewRecorder()
-				testAdminMux(t, &fakeStore{admin: true}).ServeHTTP(w, req)
+				// 入力の検証で止まるので Command は呼ばれない（呼ばれると生成物が panic する）。
+				testAdminMux(t, adminDB(t), &ticket.QueryMock{}, &ticket.CommandMock{}).ServeHTTP(w, req)
 				if w.Code != http.StatusBadRequest {
 					t.Fatalf("status = %d, want 400: %s", w.Code, w.Body.String())
 				}
@@ -391,12 +407,39 @@ func TestTicketTypeInputErrorCodes(t *testing.T) {
 	}
 }
 
+func TestAdminTicketTypeManagement(t *testing.T) {
+	type input struct{ method, path, body string }
+	type want struct {
+		status int
+		id     int64
+	}
+	testx.NewTable[input, want](t,
+		testx.NewCase("create ticket type", input{http.MethodPost, "/api/events/1/ticket-types", `{"name":"General","capacity":20}`}, want{http.StatusCreated, 1}),
+		testx.NewCase("edit ticket type", input{http.MethodPut, "/api/ticket-types/3", `{"name":"General","capacity":20}`}, want{http.StatusOK, 3}),
+	).Run(func(t *testing.T, in input, want want) {
+		command := commandReturning(nil)
+		req := httptest.NewRequest(in.method, in.path, strings.NewReader(in.body))
+		req = asUser(req, "user_admin")
+		w := httptest.NewRecorder()
+		testAdminMux(t, adminDB(t), queryReturning(nil), command).ServeHTTP(w, req)
+		if w.Code != want.status {
+			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
+		}
+		created, updated := command.CreateTicketTypeCalls(), command.UpdateTicketTypeCalls()
+		switch {
+		case len(created) == 1 && created[0].EventID == want.id && created[0].Input.Name == "General" && created[0].Input.Capacity == 20:
+		case len(updated) == 1 && updated[0].ID == want.id && updated[0].Input.Name == "General" && updated[0].Input.Capacity == 20:
+		default:
+			t.Fatalf("create calls = %+v, update calls = %+v", created, updated)
+		}
+	})
+}
+
 func TestRegistrationListDatabaseError(t *testing.T) {
-	store := &fakeStore{registrationsErr: errors.New("db")}
 	req := httptest.NewRequest(http.MethodGet, "/api/registrations", nil)
 	req = asUser(req, "user_1")
 	w := httptest.NewRecorder()
-	testPublicMux(store).ServeHTTP(w, req)
+	testPublicMux(queryReturning(errors.New("db")), commandReturning(nil)).ServeHTTP(w, req)
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusInternalServerError)
 	}
@@ -404,20 +447,9 @@ func TestRegistrationListDatabaseError(t *testing.T) {
 
 func TestHealthEndpoint(t *testing.T) {
 	w := httptest.NewRecorder()
-	testPublicMux(&fakeStore{}).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
+	testPublicMux(&ticket.QueryMock{}, &ticket.CommandMock{}).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"ok"`) {
 		t.Fatalf("response = %d %s", w.Code, w.Body.String())
-	}
-}
-
-func TestCancelRegistrationDatabaseError(t *testing.T) {
-	store := &fakeStore{cancelErr: errors.New("db")}
-	req := httptest.NewRequest(http.MethodPost, "/api/registrations/cancel", strings.NewReader(`{"ticket_type_id":1}`))
-	req = asUser(req, "user_1")
-	w := httptest.NewRecorder()
-	testPublicMux(store).ServeHTTP(w, req)
-	if w.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", w.Code, http.StatusInternalServerError)
 	}
 }
 
@@ -426,17 +458,17 @@ func TestRegisterProfileRequirements(t *testing.T) {
 	type want struct{ status int }
 	testx.NewTable[input, want](t,
 		testx.NewCase("profile store unavailable", input{profile: nil}, want{status: http.StatusBadGateway}),
-		testx.NewCase("profile lookup fails", input{profile: fakeParticipantProfile{err: errors.New("Clerk unavailable")}}, want{status: http.StatusBadGateway}),
-		testx.NewCase("participant name missing", input{profile: fakeParticipantProfile{}}, want{status: http.StatusForbidden}),
+		testx.NewCase("profile lookup fails", input{profile: profileReturning("", errors.New("Clerk unavailable"))}, want{status: http.StatusBadGateway}),
+		testx.NewCase("participant name missing", input{profile: profileReturning("", nil)}, want{status: http.StatusForbidden}),
 	).Run(func(t *testing.T, in input, want want) {
-		store := &fakeStore{}
-		h := ticket.NewHandler(store, store, in.profile)
+		command := commandReturning(nil)
+		h := ticket.NewHandler(queryReturning(nil), command, in.profile)
 		req := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(`{"ticket_type_id":1}`))
 		req = asUser(req, "user_1")
 		w := httptest.NewRecorder()
 		h.Register(w, req)
-		if w.Code != want.status || store.registeredUser != "" {
-			t.Fatalf("status = %d, registered user = %q; want %d and no registration", w.Code, store.registeredUser, want.status)
+		if w.Code != want.status || len(command.RegisterCalls()) != 0 {
+			t.Fatalf("status = %d, Register calls = %+v; want %d and no registration", w.Code, command.RegisterCalls(), want.status)
 		}
 	})
 }
@@ -449,113 +481,25 @@ func TestRegistrationInputValidation(t *testing.T) {
 		testx.NewCase("zero ticket id", input{body: `{"ticket_type_id":0}`}, want{status: http.StatusBadRequest}),
 		testx.NewCase("negative ticket id", input{body: `{"ticket_type_id":-1}`}, want{status: http.StatusBadRequest}),
 	).Run(func(t *testing.T, in input, want want) {
-		store := &fakeStore{}
-		h := ticket.NewHandler(store, store, fakeParticipantProfile{name: "Ada"})
+		command := commandReturning(nil)
+		h := ticket.NewHandler(queryReturning(nil), command, profileReturning("Ada", nil))
 		req := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(in.body))
 		w := httptest.NewRecorder()
 		h.Register(w, req)
-		if w.Code != want.status || store.registeredUser != "" {
-			t.Fatalf("status = %d, registered user = %q; want status %d", w.Code, store.registeredUser, want.status)
+		if w.Code != want.status || len(command.RegisterCalls()) != 0 {
+			t.Fatalf("status = %d, Register calls = %+v; want status %d", w.Code, command.RegisterCalls(), want.status)
 		}
 	})
-}
-
-func TestAdminEventAndTicketManagementBehavior(t *testing.T) {
-	type input struct{ method, path, body string }
-	type want struct{ status int }
-	testx.NewTable[input, want](t,
-		testx.NewCase("create event", input{http.MethodPost, "/api/events", `{"name":" GoConf "}`}, want{http.StatusCreated}),
-		testx.NewCase("draft requires event name", input{http.MethodPost, "/api/events", `{}`}, want{http.StatusBadRequest}),
-		testx.NewCase("published event requires details", input{http.MethodPost, "/api/events", `{"publication_status":"published"}`}, want{http.StatusBadRequest}),
-		testx.NewCase("reject equal event datetime boundary", input{http.MethodPost, "/api/events", `{"name":"Event","description":"Details","starts_at":"2027-01-01T00:00:00.000Z","ends_at":"2027-01-01T00:00:00Z","publication_status":"published"}`}, want{http.StatusBadRequest}),
-		testx.NewCase("edit event", input{http.MethodPut, "/api/events/1", `{"name":"GoConf 2027"}`}, want{http.StatusOK}),
-		testx.NewCase("create ticket type", input{http.MethodPost, "/api/events/1/ticket-types", `{"name":"General","capacity":20}`}, want{http.StatusCreated}),
-		testx.NewCase("reject negative capacity", input{http.MethodPost, "/api/events/1/ticket-types", `{"name":"General","capacity":-1}`}, want{http.StatusBadRequest}),
-		testx.NewCase("reject equal registration datetime boundary", input{http.MethodPost, "/api/events/1/ticket-types", `{"name":"General","capacity":1,"registration_starts_at":"2027-01-01T00:00:00.000Z","registration_ends_at":"2027-01-01T00:00:00Z"}`}, want{http.StatusBadRequest}),
-		testx.NewCase("edit ticket type", input{http.MethodPut, "/api/ticket-types/1", `{"name":"General","capacity":20}`}, want{http.StatusOK}),
-	).Run(func(t *testing.T, in input, want want) {
-		store := &fakeStore{admin: true}
-		req := httptest.NewRequest(in.method, in.path, strings.NewReader(in.body))
-		req = asUser(req, "user_admin")
-		w := httptest.NewRecorder()
-		testAdminMux(t, store).ServeHTTP(w, req)
-		if w.Code != want.status {
-			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
-		}
-	})
-	t.Run("management requires administrator", func(t *testing.T) {
-		store := &fakeStore{}
-		req := httptest.NewRequest(http.MethodPost, "/api/events", strings.NewReader(`{"name":"GoConf"}`))
-		req = asUser(req, "user_regular")
-		w := httptest.NewRecorder()
-		testAdminMux(t, store).ServeHTTP(w, req)
-		if w.Code != http.StatusForbidden {
-			t.Fatalf("status=%d, want 403", w.Code)
-		}
-	})
-}
-
-func testPublicMux(store *fakeStore) *http.ServeMux {
-	h := ticket.NewHandler(store, store, fakeParticipantProfile{name: "Attendee"})
-	events := event.NewHandler(store, store)
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", h.Health)
-	mux.Handle("GET /api/auth/config", h.AuthConfig("pk_test_example"))
-	mux.HandleFunc("GET /api/events", events.Events)
-	mux.HandleFunc("GET /api/events/{id}", events.Event)
-	protected := auth.Authenticated
-	mux.Handle("GET /api/registrations", protected(http.HandlerFunc(h.Registrations)))
-	mux.Handle("POST /api/registrations", protected(http.HandlerFunc(h.Register)))
-	mux.Handle("POST /api/registrations/cancel", protected(http.HandlerFunc(h.CancelRegistration)))
-	return mux
-}
-
-// testAdminMux は、管理者の判定に本物の SQLite を使う。store.admin なら user_admin を administrators に入れ、
-// store.adminLookupFails なら DB を閉じて判定を 500 にする。
-func testAdminMux(t *testing.T, store *fakeStore) *http.ServeMux {
-	t.Helper()
-	db := teststore.NewDB(t)
-	if store.admin {
-		if _, err := db.Exec(`INSERT INTO administrators(clerk_user_id) VALUES ('user_admin')`); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if store.adminLookupFails {
-		if err := db.Close(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	h := ticket.NewHandler(store, store, nil)
-	events := event.NewHandler(store, store)
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", h.Health)
-	mux.Handle("GET /api/auth/config", h.AuthConfig("pk_test_example"))
-	adminOnly := auth.AdminOnly(db)
-	mux.Handle("GET /api/admin/events", adminOnly(http.HandlerFunc(events.AdminEvents)))
-	mux.Handle("GET /api/admin/events/{id}", adminOnly(http.HandlerFunc(events.AdminEvent)))
-	mux.Handle("GET /api/admin/events/{id}/registrations", adminOnly(http.HandlerFunc(h.AdminRegistrations)))
-	mux.Handle("GET /api/ticket-types/{id}/status", adminOnly(http.HandlerFunc(h.TicketTypeStatus)))
-	mux.Handle("POST /api/events", adminOnly(http.HandlerFunc(events.CreateEvent)))
-	mux.Handle("PUT /api/events/{id}", adminOnly(http.HandlerFunc(events.UpdateEvent)))
-	mux.Handle("POST /api/events/{id}/ticket-types", adminOnly(http.HandlerFunc(h.CreateTicketType)))
-	mux.Handle("PUT /api/ticket-types/{id}", adminOnly(http.HandlerFunc(h.UpdateTicketType)))
-	mux.Handle("DELETE /api/events/{id}", adminOnly(http.HandlerFunc(events.DeleteEvent)))
-	mux.Handle("DELETE /api/ticket-types/{id}", adminOnly(http.HandlerFunc(h.DeleteTicketType)))
-	return mux
-}
-
-// asUser は、認証を通った request と同じく、利用者 ID を context に入れる。
-func asUser(r *http.Request, userID string) *http.Request {
-	return r.WithContext(httpx.WithUserID(r.Context(), userID))
 }
 
 // TestRegistrationsHandlerSendsCheckedInAt keeps checked_in_at in every item, as null
 // before check-in, so the client can tell "not checked in" from a missing field.
 func TestRegistrationsHandlerSendsCheckedInAt(t *testing.T) {
+	query := queryReturning(nil)
 	r := httptest.NewRequest(http.MethodGet, "/api/registrations", nil)
 	r = asUser(r, "user_Authenticated")
 	w := httptest.NewRecorder()
-	testPublicMux(&fakeStore{}).ServeHTTP(w, r)
+	testPublicMux(query, commandReturning(nil)).ServeHTTP(w, r)
 	var items []map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &items); err != nil || len(items) != 1 {
 		t.Fatalf("response = %d %s, %v", w.Code, w.Body.String(), err)
@@ -563,4 +507,60 @@ func TestRegistrationsHandlerSendsCheckedInAt(t *testing.T) {
 	if value, ok := items[0]["checked_in_at"]; !ok || value != nil {
 		t.Fatalf("checked_in_at = %v (present %v); want null", value, ok)
 	}
+	if calls := query.RegistrationsCalls(); len(calls) != 1 || calls[0].UserID != "user_Authenticated" {
+		t.Fatalf("Registrations calls = %+v", calls)
+	}
+}
+
+// testPublicMux は、cmd/public と同じ形で ticket のハンドラをルートに載せる。参加者名は Attendee。
+func testPublicMux(query ticket.Query, command ticket.Command) *http.ServeMux {
+	h := ticket.NewHandler(query, command, profileReturning("Attendee", nil))
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", h.Health)
+	mux.Handle("GET /api/auth/config", h.AuthConfig("pk_test_example"))
+	protected := auth.Authenticated
+	mux.Handle("GET /api/registrations", protected(http.HandlerFunc(h.Registrations)))
+	mux.Handle("POST /api/registrations", protected(http.HandlerFunc(h.Register)))
+	mux.Handle("POST /api/registrations/cancel", protected(http.HandlerFunc(h.CancelRegistration)))
+	return mux
+}
+
+// testAdminMux は、cmd/admin と同じ形で ticket のハンドラをルートに載せる。管理者の判定は db で行う。
+func testAdminMux(t *testing.T, db *sql.DB, query ticket.Query, command ticket.Command) *http.ServeMux {
+	t.Helper()
+	h := ticket.NewHandler(query, command, nil)
+	adminOnly := auth.AdminOnly(db)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", h.Health)
+	mux.Handle("GET /api/admin/events/{id}/registrations", adminOnly(http.HandlerFunc(h.AdminRegistrations)))
+	mux.Handle("GET /api/ticket-types/{id}/status", adminOnly(http.HandlerFunc(h.TicketTypeStatus)))
+	mux.Handle("POST /api/events/{id}/ticket-types", adminOnly(http.HandlerFunc(h.CreateTicketType)))
+	mux.Handle("PUT /api/ticket-types/{id}", adminOnly(http.HandlerFunc(h.UpdateTicketType)))
+	mux.Handle("DELETE /api/ticket-types/{id}", adminOnly(http.HandlerFunc(h.DeleteTicketType)))
+	return mux
+}
+
+// adminDB は、user_admin だけを administrators に入れた本物の SQLite を返す。
+func adminDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db := store.NewDB(t)
+	if _, err := db.Exec(`INSERT INTO administrators(clerk_user_id) VALUES ('user_admin')`); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+// closedDB は、閉じた SQLite を返す。管理者の判定を 500 にするため。
+func closedDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db := store.NewDB(t)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+// asUser は、認証を通った request と同じく、利用者 ID を context に入れる。
+func asUser(r *http.Request, userID string) *http.Request {
+	return r.WithContext(httpx.WithUserID(r.Context(), userID))
 }

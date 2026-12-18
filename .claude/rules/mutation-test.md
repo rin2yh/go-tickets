@@ -50,10 +50,19 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 
 | パッケージ | 関数 | 変異の種類 | 理由 |
 |---|---|---|---|
-| profile | `Store.Name` | `len(user.PublicMetadata) > 0` の `>` → `!=` | 長さは負にならないので同じ結果 |
-| profile | `Store.Name` | `metadata == nil` の分岐の削除・`metadata = map[string]any{}` の削除 | nil の map から読むと空を返すので、名前は同じく空になる |
-| profile | `Store.Name` | `name != ""` → `name > ""`、`name == ""` → `<`・`<=` | 文字列で `< ""` は成り立たないので同じ結果 |
-| profile | `Store.Name` | 古い名前を trim したあとの `name == ""` の分岐（条件の置き換え・削除・`return "", nil` の `""` の置き換え） | `participant_profiles.name` の CHECK 制約（`length(trim(name)) > 0`）で、空白だけの名前は D1 に入らず到達しない |
-| profile | `Store.Name`・`Store.Save` | `json.Marshal(map[string]string…)` の `err != nil` の分岐（条件の置き換え・削除・`return err` → `return nil`・`""` の置き換え） | 文字列の map の Marshal は失敗しないので到達しない |
-| profile | `Handler.Save` | 入力の `json:"name"` タグの削除 | タグが無くても大文字小文字を区別せずフィールド名で一致するので、同じ入力を受ける |
-| profile | `Handler.Save` | `name == ""` → `name <= ""` | 文字列で `< ""` は成り立たないので同じ結果 |
+| `internal/auth` | `New` | 秘密鍵の空の判定 `== ""` を `<= ""` に（conditional_binary） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
+| `internal/auth` | `New` | 起動時のエラーの文言を `""` に（string_literal、3 件: 秘密鍵・authorized party・HTTP client） | 利用者に返さない起動の設定の誤り。テストはエラーの有無で確かめる |
+| `internal/auth` | `New` | authorized party の空の判定 `!= ""` を `> ""` に（conditional_binary） | 文字列は `""` でなければ `""` より大きいので、判定が変わらない |
+| `internal/auth` | `New` | Clerk に渡す authorized party の一覧への追加を削除（assignment_removal） | Clerk の照合が空になっても、`Wrap` が `hasAuthorizedParty` で同じ照合をするので 401 のまま（重ねた検査） |
+| `internal/auth` | `New` | authorized party の件数の判定 `== 0` を `<= 0` に（conditional_binary） | `len` は負にならないので、判定が変わらない |
+| `internal/auth` | `New` | Clerk API URL の空の判定 `!= ""` を `> ""` に（conditional_binary） | 文字列は `""` でなければ `""` より大きいので、判定が変わらない |
+| `internal/auth` | `isPublicRead` | `/api/events/` の前置きの判定を false・前置きを `""`・ブロックを空に（3 件） | 路は必ず `/` で始まり、前置きを外さない segment には `/` が残るので、続く `!strings.Contains(segment, "/")` で false になる（重ねた検査） |
+| `internal/auth` | `isPublicRead` | segment の空の判定 `!= ""` を `> ""` に（conditional_binary） | 文字列は `""` でなければ `""` より大きいので、判定が変わらない |
+| `internal/auth` | `Authenticated` | 利用者 ID の空の判定 `== ""` を `<= ""` に（conditional_binary） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
+| `internal/profile` | `Store.Name` | `len(user.PublicMetadata) > 0` の `>` → `!=` | 長さは負にならないので同じ結果 |
+| `internal/profile` | `Store.Name` | `metadata == nil` の分岐の削除・`metadata = map[string]any{}` の削除 | nil の map から読むと空を返すので、名前は同じく空になる |
+| `internal/profile` | `Store.Name` | `name != ""` → `name > ""`、`name == ""` → `<`・`<=` | 文字列で `< ""` は成り立たないので同じ結果 |
+| `internal/profile` | `Store.Name` | 古い名前を trim したあとの `name == ""` の分岐（条件の置き換え・削除・`return "", nil` の `""` の置き換え） | `participant_profiles.name` の CHECK 制約（`length(trim(name)) > 0`）で、空白だけの名前は D1 に入らず到達しない |
+| `internal/profile` | `Store.Name`・`Store.Save` | `json.Marshal(map[string]string…)` の `err != nil` の分岐（条件の置き換え・削除・`return err` → `return nil`・`""` の置き換え） | 文字列の map の Marshal は失敗しないので到達しない |
+| `internal/profile` | `Handler.Save` | 入力の `json:"name"` タグの削除 | タグが無くても大文字小文字を区別せずフィールド名で一致するので、同じ入力を受ける |
+| `internal/profile` | `Handler.Save` | `name == ""` → `name <= ""` | 文字列で `< ""` は成り立たないので同じ結果 |
