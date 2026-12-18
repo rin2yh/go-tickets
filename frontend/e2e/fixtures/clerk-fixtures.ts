@@ -9,8 +9,8 @@ export { e2eUserEmail };
 
 export const test = base.extend<{ authDiagnostics: void }, { clerkSetup: void }>({
   authDiagnostics: [
-    async ({ page }, use, testInfo) => {
-      await recordAuthDiagnostics(page, testInfo, () => use());
+    async ({ context }, use, testInfo) => {
+      await recordAuthDiagnostics(context, testInfo, () => use());
     },
     { auto: true },
   ],
