@@ -59,3 +59,22 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 | `internal/auth` | `isPublicRead` | `/api/events/` の前置きの判定を false・前置きを `""`・ブロックを空に（3 件） | 路は必ず `/` で始まり、前置きを外さない segment には `/` が残るので、続く `!strings.Contains(segment, "/")` で false になる（重ねた検査） |
 | `internal/auth` | `isPublicRead` | segment の空の判定 `!= ""` を `> ""` に（conditional_binary） | 文字列は `""` でなければ `""` より大きいので、判定が変わらない |
 | `internal/auth` | `Authenticated` | 利用者 ID の空の判定 `== ""` を `<= ""` に（conditional_binary） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
+| `internal/event` | `SQLCommand.CreateEvent`・`UpdateEvent` | 公開状態の空の判定 `== ""` を `<= ""` に（conditional_binary、2 件） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
+| `internal/event` | `SQLCommand.UpdateEvent`・`DeleteEvent` | `RowsAffected` のエラーの判定を false・ブロックを空・エラーを nil に（6 件） | SQLite の driver は `RowsAffected` でエラーを返さない |
+| `internal/event` | `SQLCommand.UpdateEvent`・`DeleteEvent` | 更新・削除した行数の判定 `== 0` を `<= 0` に（conditional_binary、2 件） | 行数は負にならないので、判定が変わらない |
+| `internal/event` | `SQLCommand`・`SQLQuery` の各関数 | `fmt.Errorf` の前置きの文言を `""` に（string_literal、7 件） | 利用者に返さないエラーの文言。テストはエラーの有無と種類で確かめる |
+| `internal/event` | `ErrNotFound` | エラーの文言 `"event_not_found"` を `""` に（string_literal） | 利用者には返さない。ハンドラは `errors.Is` で見て `"not_found"` を返す |
+| `internal/event` | `Handler.CreateEvent`・`UpdateEvent`・`eventBody.input` | エラーコードの空の判定 `!= ""` を `> ""` に（conditional_binary、5 件） | 文字列は `""` でなければ `""` より大きいので、判定が変わらない |
+| `internal/event` | `Handler.CreateEvent`・`UpdateEvent` | 公開状態の判定 `== "published"` を `>= "published"` に（conditional_binary、3 件） | `eventBody.input` が公開状態を `"draft"` と `"published"` に限り、`"draft"` は `"published"` より小さいので、判定が変わらない |
+| `internal/event` | `Handler.UpdateEvent` | `ErrNotFound` の判定を false に（branch_condition） | 続く `writeEventError` も `ErrNotFound` を同じ 404 `not_found` にする（重ねた検査） |
+| `internal/event` | `eventBody` | `name`・`description` の JSON タグを `""` に（string_literal、2 件） | `encoding/json` はキーを大文字小文字を区別せずに照らすので、フィールド名 `Name`・`Description` でも同じキーを読む |
+| `internal/event` | `eventBody.input` | 名前・公開状態の空の判定 `== ""` を `<= ""` に（conditional_binary、2 件） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
+| `internal/event` | `validTimestamp` | 接尾辞 `"Z"` を `""` に（string_literal） | `time.Parse` が UTC（`time.UTC`）を返すのは接尾辞が `Z` のときだけなので、先の UTC の判定で同じ結果になる（重ねた検査） |
+| `internal/event` | `validatePublished` | 名前の空の判定と、開始・終了の前後の判定の変異（11 件: 判定を false・ブロックを空・比較の置き換え・返すコードを `""` に） | `eventBody.input` が先に、空の名前と、開始が終了より前でない期間を拒むので、ここには届かない |
+| `internal/event` | `validatePublished` | 説明の空の判定 `== ""` を `<= ""` に（conditional_binary） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
+| `internal/event` | `eventID` | 失敗のときに返す id `0` を `1` に（boundary_value） | 呼び元は `ok` が false なら id を使わない |
+| `internal/event` | `SQLQuery.one` | 件数の判定 `== 0` を `<= 0` に（conditional_binary） | `len` は負にならないので、判定が変わらない |
+| `internal/event` | `SQLQuery.read` | `ORDER BY e.id, t.id` を外す（assignment_removal・string_literal、2 件） | SQLite は events を rowid の順に、ticket_types を `event_id` の索引の順（同じ event では rowid の順）に読むので、今のスキーマでは同じ順になる |
+| `internal/event` | `SQLQuery.read` | `rows.Close` の defer を外す（3 件） | 読み終えた rows は `Next` が閉じるので、結果が変わらない |
+| `internal/event` | `SQLQuery.read` | `Scan`・`rows.Err` のエラーの判定を false・ブロックを空に（4 件） | 列の型がスキーマで決まっており、テストの SQLite では読み取りの途中で失敗しない |
+| `internal/event` | `SQLQuery.read` | 前の行と同じイベントかの判定 `!=` を `<` に・件数 `== 0` を `<= 0` に（conditional_binary、2 件） | 行は `ORDER BY e.id` で id の昇順に来るので `!=` と `<` は同じ。`len` は負にならない |
