@@ -41,7 +41,7 @@ func main() {
 	events := event.NewHandler(event.SQLQuery{DB: db}, event.SQLCommand{DB: db})
 	checkIns := checkin.NewHandler(checkin.SQLQuery{DB: db}, checkin.SQLCommand{DB: db}, auth.UserID)
 	adminOnly := auth.AdminOnly(auth.UserID, func(ctx context.Context, userID string) (bool, error) { return auth.IsAdmin(ctx, db, userID) })
-	tokens := &checkin.TokenHandler{}
+	tokens := checkin.NewTokenHandler(checkin.SQLTokens{DB: db}, nil, auth.UserID)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handler.Health)
 	mux.Handle("GET /api/auth/config", handler.AuthConfig(cloudflare.Getenv("CLERK_PUBLISHABLE_KEY")))

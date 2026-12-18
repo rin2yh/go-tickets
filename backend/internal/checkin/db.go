@@ -10,6 +10,12 @@ import (
 
 const pageSize = 50
 
+// Check-in methods recorded in check_ins.method.
+const (
+	MethodName = "name"
+	MethodQR   = "qr"
+)
+
 var (
 	ErrNotFound  = errors.New("registration_not_found")
 	ErrNotActive = errors.New("registration_not_active")
@@ -40,7 +46,7 @@ type Query interface {
 }
 
 type Command interface {
-	CheckIn(context.Context, int64, int64, string) (CheckIn, error)
+	CheckIn(context.Context, int64, int64, string, string) (CheckIn, error)
 	Undo(context.Context, int64, int64) error
 }
 
@@ -79,10 +85,11 @@ func escapeLike(value string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
 }
 
-// CheckIn records the check-in once. Repeating it returns the original record, so
-// concurrent operations from several devices converge on a single row.
-func (s SQLCommand) CheckIn(ctx context.Context, eventID, registrationID int64, adminUserID string) (CheckIn, error) {
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO check_ins(registration_id, checked_in_by) SELECT r.id, ? FROM registrations r JOIN ticket_types t ON t.id = r.ticket_type_id WHERE r.id = ? AND t.event_id = ? ON CONFLICT(registration_id) DO NOTHING`, adminUserID, registrationID, eventID)
+// CheckIn records the check-in once, with the method (name search or QR) it came
+// from. Repeating it returns the original record, so concurrent operations from
+// several devices converge on a single row.
+func (s SQLCommand) CheckIn(ctx context.Context, eventID, registrationID int64, adminUserID, method string) (CheckIn, error) {
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO check_ins(registration_id, checked_in_by, method) SELECT r.id, ?, ? FROM registrations r JOIN ticket_types t ON t.id = r.ticket_type_id WHERE r.id = ? AND t.event_id = ? ON CONFLICT(registration_id) DO NOTHING`, adminUserID, method, registrationID, eventID)
 	if err != nil {
 		if strings.Contains(err.Error(), "registration_not_active") {
 			return CheckIn{}, ErrNotActive

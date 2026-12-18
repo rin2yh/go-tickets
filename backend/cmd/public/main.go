@@ -41,7 +41,13 @@ func main() {
 	handler := ticket.NewHandler(ticket.SQLQuery{DB: db}, ticket.SQLCommand{DB: db}, auth.UserID, profiles)
 	profileHandler := profile.Handler{Store: profiles, UserID: auth.UserID}
 	events := event.NewHandler(event.SQLQuery{DB: db}, event.SQLCommand{DB: db})
-	tokens := &checkin.TokenHandler{}
+	// An invalid key ring only disables token issuance (503); the message names the
+	// faulty entry, never its key.
+	keys, err := checkin.ParseKeyRing(cloudflare.Getenv("CHECK_IN_TOKEN_KEYS"))
+	if err != nil {
+		log.Printf("QR check-in tokens unavailable: %v", err)
+	}
+	tokens := checkin.NewTokenHandler(checkin.SQLTokens{DB: db}, keys, auth.UserID)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handler.Health)
 	mux.Handle("GET /api/auth/config", handler.AuthConfig(cloudflare.Getenv("CLERK_PUBLISHABLE_KEY")))
