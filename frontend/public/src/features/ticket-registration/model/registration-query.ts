@@ -2,6 +2,7 @@ import { Result } from "@praha/byethrow";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { publicEventKeys } from "../../../entities/event";
 import { loadRegistrations, submitRegistration } from "../api/registration";
+import { checkInTokenKey } from "./check-in-token-query";
 
 type TokenGetter = () => Promise<string | null>;
 export type RegistrationAction = "register" | "cancel";
@@ -69,6 +70,9 @@ export function useRegistrationMutation({
     }) => {
       const result = await submitRegistration(getToken, action, ticketTypeId);
       if (Result.isFailure(result)) throw result.error;
+      // キャンセルした申込の受付トークンは無効になるため、キャッシュに残さない。
+      if (action === "cancel")
+        queryClient.removeQueries({ queryKey: checkInTokenKey(userId, ticketTypeId) });
       const syncResult = await Result.try({
         try: syncQueries,
         catch: (error) =>
