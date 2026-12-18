@@ -60,4 +60,22 @@ describe("イベント一覧", () => {
     expect(await screen.findByText("Go Conference")).toBeTruthy();
     expect(screen.getByText("公開中")).toBeTruthy();
   });
+
+  it("下書きと開催日時の未設定を表示し、詳細の基本情報へリンクする", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json([
+          { id: 7, name: "Draft Meetup", starts_at: null, publication_status: "draft" },
+        ]),
+      ),
+    );
+
+    await renderEventPage("/events/");
+    const link = await screen.findByRole("link", { name: /Draft Meetup/ });
+    expect(link.textContent).toContain("開催日時未設定");
+    expect(link.textContent).toContain("下書き");
+    expect(link.textContent).not.toContain("公開中");
+    expect(link.getAttribute("href")).toBe("/events/7?tab=basic&status=active&ticket=all&page=1");
+  });
 });
