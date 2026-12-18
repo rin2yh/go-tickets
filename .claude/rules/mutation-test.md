@@ -50,3 +50,12 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 
 | パッケージ | 関数 | 変異の種類 | 理由 |
 |---|---|---|---|
+| `internal/auth` | `New` | 秘密鍵の空の判定 `== ""` を `<= ""` に（conditional_binary） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
+| `internal/auth` | `New` | 起動時のエラーの文言を `""` に（string_literal、3 件: 秘密鍵・authorized party・HTTP client） | 利用者に返さない起動の設定の誤り。テストはエラーの有無で確かめる |
+| `internal/auth` | `New` | authorized party の空の判定 `!= ""` を `> ""` に（conditional_binary） | 文字列は `""` でなければ `""` より大きいので、判定が変わらない |
+| `internal/auth` | `New` | Clerk に渡す authorized party の一覧への追加を削除（assignment_removal） | Clerk の照合が空になっても、`Wrap` が `hasAuthorizedParty` で同じ照合をするので 401 のまま（重ねた検査） |
+| `internal/auth` | `New` | authorized party の件数の判定 `== 0` を `<= 0` に（conditional_binary） | `len` は負にならないので、判定が変わらない |
+| `internal/auth` | `New` | Clerk API URL の空の判定 `!= ""` を `> ""` に（conditional_binary） | 文字列は `""` でなければ `""` より大きいので、判定が変わらない |
+| `internal/auth` | `isPublicRead` | `/api/events/` の前置きの判定を false・前置きを `""`・ブロックを空に（3 件） | 路は必ず `/` で始まり、前置きを外さない segment には `/` が残るので、続く `!strings.Contains(segment, "/")` で false になる（重ねた検査） |
+| `internal/auth` | `isPublicRead` | segment の空の判定 `!= ""` を `> ""` に（conditional_binary） | 文字列は `""` でなければ `""` より大きいので、判定が変わらない |
+| `internal/auth` | `Authenticated` | 利用者 ID の空の判定 `== ""` を `<= ""` に（conditional_binary） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
