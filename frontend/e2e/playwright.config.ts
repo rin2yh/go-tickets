@@ -26,6 +26,11 @@ export default defineConfig({
       testMatch: /registration-flow\.spec\.ts/,
       use: { ...devices["Desktop Chrome"] },
     },
+    {
+      name: "mobile-chromium",
+      testMatch: /public-event-mobile\.spec\.ts/,
+      use: { ...devices["Pixel 7"] },
+    },
   ],
   webServer: {
     command:

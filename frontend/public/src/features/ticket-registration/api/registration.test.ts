@@ -95,6 +95,19 @@ describe("registration API", () => {
     expect(result).toEqual(Result.fail(new Error("受付済みのためキャンセルできません。")));
   });
 
+  it("削除済みの券種への申込を分かる文言で返す", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ error: "ticket_type_not_found" }, { status: 404 })),
+    );
+
+    const result = await submitRegistration(async () => "token", "register", 7);
+
+    expect(result).toEqual(
+      Result.fail(new Error("このチケットは見つかりません。受付を終了した可能性があります。")),
+    );
+  });
+
   it("keeps the HTTP error when a failed response body is invalid JSON", async () => {
     vi.stubGlobal(
       "fetch",

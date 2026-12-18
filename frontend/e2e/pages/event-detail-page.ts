@@ -4,18 +4,32 @@ export class EventDetailPage {
   constructor(private readonly page: Page) {}
 
   heading(eventName: string): Locator {
-    return this.page.getByRole("heading", { name: eventName });
+    return this.page.getByRole("heading", { level: 1, name: eventName });
   }
 
-  remainingSeats(count: number): Locator {
-    return this.page.getByText(`残席 ${count}`);
+  ticketRow(ticketName: string): Locator {
+    return this.page
+      .getByRole("listitem")
+      .filter({ has: this.page.getByText(ticketName, { exact: true }) });
+  }
+
+  remainingSeats(ticketName: string): Locator {
+    return this.ticketRow(ticketName).getByText(/^残席 \d+$/);
+  }
+
+  status(ticketName: string, status: string): Locator {
+    return this.ticketRow(ticketName).getByText(status, { exact: true });
+  }
+
+  signInToRegisterButton(ticketName: string): Locator {
+    return this.page.getByRole("button", { name: `${ticketName}をログインして申し込む` });
   }
 
   registerButton(ticketName: string): Locator {
-    return this.page.getByRole("button", { name: `${ticketName}に申込` });
+    return this.page.getByRole("button", { name: `${ticketName}を申し込む`, exact: true });
   }
 
-  registeredButton(ticketName: string): Locator {
-    return this.page.getByRole("button", { name: `${ticketName}（申込済み）` });
+  cancelButton(ticketName: string): Locator {
+    return this.page.getByRole("button", { name: `${ticketName}の申込をキャンセル` });
   }
 }

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { queryClient } from "../../../shared/lib/query";
@@ -12,15 +12,34 @@ const { authState, userState } = vi.hoisted(() => ({
 vi.mock("@clerk/react", () => ({
   ClerkProvider: ({ children }: { children: ReactNode }) => children,
   SignIn: () => <div>サインイン</div>,
+  SignInButton: ({ children }: { children: ReactNode }) => children,
+  UserButton: () => null,
   useAuth: authState,
   useUser: userState,
 }));
 
 vi.mock("../../../features/ticket-registration", () => ({
-  TicketActions: ({ mode, eventId }: { mode: string; eventId: number }) => (
-    <div>{`${mode}:${eventId}`}</div>
-  ),
+  MyRegistrations: () => <div>申込一覧</div>,
 }));
+
+function signIn() {
+  authState.mockReturnValue({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "user_1",
+    getToken: vi.fn(async () => "token"),
+  });
+}
+
+function stubProfile(profile: () => Response) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    if (input === "/api/auth/config") return Response.json({ publishableKey: "pk_test" });
+    if (input === "/api/profile") return profile();
+    throw new Error(`Unexpected request: ${input}`);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
 
 beforeEach(() => {
   window.history.replaceState({}, "", "/tickets");
@@ -31,10 +50,7 @@ beforeEach(() => {
     getToken: vi.fn(async () => "token"),
   });
   userState.mockReturnValue({ user: null });
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => Response.json({ publishableKey: "pk_test" })),
-  );
+  stubProfile(() => Response.json({ name: "参加者" }));
   vi.spyOn(document, "addEventListener");
 });
 
@@ -54,85 +70,73 @@ describe("ClerkIsland", () => {
       .mocked(document.addEventListener)
       .mock.calls.filter(([eventName]) => eventName === "astro:page-load");
     expect(pageLoadSubscriptions).toHaveLength(1);
-    expect(pageLoadSubscriptions[0]?.[1]).toEqual(expect.any(Function));
 
     window.history.replaceState({}, "", "/events/42");
     document.dispatchEvent(new Event("astro:page-load"));
-    expect(screen.getByText("サインイン")).toBeTruthy();
+    expect(await screen.findByText("チケットの申し込みにはログインが必要です。")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "ログイン" })).toBeTruthy();
+    expect(screen.queryByText("サインイン")).toBeNull();
+  });
+
+  it("認証設定の取得失敗は認証が要るページでだけ表示する", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 503 })),
+    );
+
+    render(<ClerkIsland />);
+
+    expect(await screen.findByText("認証設定を取得できません (503)")).toBeTruthy();
+    window.history.replaceState({}, "", "/");
+    document.dispatchEvent(new Event("astro:page-load"));
+    await waitFor(() => expect(screen.queryByText("認証設定を取得できません (503)")).toBeNull());
   });
 
   it("プロフィール取得失敗を名前未設定と扱わずエラー表示する", async () => {
-    authState.mockReturnValue({
-      isLoaded: true,
-      isSignedIn: true,
-      userId: "user_1",
-      getToken: vi.fn(async () => "token"),
-    });
+    signIn();
     let profileRequests = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        if (input === "/api/auth/config") return Response.json({ publishableKey: "pk_test" });
-        if (input === "/api/profile" && profileRequests++ === 0)
-          return new Response(null, { status: 503 });
-        return Response.json({ name: "参加者" });
-      }),
+    stubProfile(() =>
+      profileRequests++ === 0
+        ? new Response(null, { status: 503 })
+        : Response.json({ name: "参加者" }),
     );
 
     render(<ClerkIsland />);
 
     expect(await screen.findByText("参加者情報を取得できません (503)")).toBeTruthy();
-    expect(screen.queryByText("参加者名フォーム")).toBeNull();
-    screen.getByRole("button", { name: "もう一度試す" }).click();
-    expect(await screen.findByText("tickets:0")).toBeTruthy();
+    expect(screen.queryByText("参加者名を設定")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "もう一度試す" }));
+    expect(await screen.findByText("申込一覧")).toBeTruthy();
   });
 
-  it("イベント申込情報の取得失敗を表示する", async () => {
-    authState.mockReturnValue({
-      isLoaded: true,
-      isSignedIn: true,
-      userId: "user_1",
-      getToken: vi.fn(async () => "token"),
-    });
+  it("参加者名が未設定なら設定フォームを表示する", async () => {
+    signIn();
     window.history.replaceState({}, "", "/events/42");
-    let eventRequests = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        if (input === "/api/auth/config") return Response.json({ publishableKey: "pk_test" });
-        if (input === "/api/profile") return Response.json({ name: "参加者" });
-        if (input === "/api/events/42" && eventRequests++ === 0)
-          return new Response(null, { status: 503 });
-        if (input === "/api/events/42") return Response.json({ ticket_types: [], ends_at: null });
-        throw new Error(`Unexpected request: ${input}`);
-      }),
-    );
+    stubProfile(() => Response.json({}));
 
     render(<ClerkIsland />);
 
-    expect(await screen.findByText("イベントを取得できません (503)")).toBeTruthy();
-    screen.getByRole("button", { name: "もう一度試す" }).click();
-    expect(await screen.findByText("event:42")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "参加者名を設定" })).toBeTruthy();
   });
 
-  it("ログイン時だけチケット情報を表示し、ログアウト後はサインイン画面へ戻る", async () => {
-    authState.mockReturnValue({
-      isLoaded: true,
-      isSignedIn: true,
-      userId: "user_1",
-      getToken: vi.fn(async () => "token"),
-    });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        if (input === "/api/auth/config") return Response.json({ publishableKey: "pk_test" });
-        if (input === "/api/profile") return Response.json({ name: "参加者" });
-        throw new Error(`Unexpected request: ${input}`);
-      }),
-    );
+  it("イベントページでは参加者名だけを表示し、申込一覧は出さない", async () => {
+    signIn();
+    window.history.replaceState({}, "", "/events/42");
+
+    render(<ClerkIsland />);
+
+    expect(await screen.findByText("参加者")).toBeTruthy();
+    expect(screen.getByText("ログイン中")).toBeTruthy();
+    expect(screen.queryByText("申込一覧")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "参加者名を変更" }));
+    expect(screen.getByRole("heading", { name: "参加者名を設定" })).toBeTruthy();
+  });
+
+  it("ログイン時だけ申込一覧を表示し、ログアウト後はサインイン画面へ戻る", async () => {
+    signIn();
 
     const view = render(<ClerkIsland />);
-    expect(await screen.findByText("tickets:0")).toBeTruthy();
+    expect(await screen.findByText("申込一覧")).toBeTruthy();
 
     authState.mockReturnValue({
       isLoaded: true,
@@ -143,31 +147,6 @@ describe("ClerkIsland", () => {
     view.rerender(<ClerkIsland />);
 
     expect(screen.getByText("サインイン")).toBeTruthy();
-    expect(screen.queryByText("tickets:0")).toBeNull();
-  });
-
-  it("イベントを切り替えるとイベント ID ごとの申込情報に切り替わる", async () => {
-    authState.mockReturnValue({
-      isLoaded: true,
-      isSignedIn: true,
-      userId: "user_1",
-      getToken: vi.fn(async () => "token"),
-    });
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      if (input === "/api/auth/config") return Response.json({ publishableKey: "pk_test" });
-      if (input === "/api/profile") return Response.json({ name: "参加者" });
-      if (input === "/api/events/42") return Response.json({ ticket_types: [], ends_at: null });
-      if (input === "/api/events/43") return Response.json({ ticket_types: [], ends_at: null });
-      throw new Error(`Unexpected request: ${input}`);
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    window.history.replaceState({}, "", "/events/42");
-    render(<ClerkIsland />);
-    expect(await screen.findByText("event:42")).toBeTruthy();
-
-    window.history.replaceState({}, "", "/events/43");
-    document.dispatchEvent(new Event("astro:page-load"));
-    expect(await screen.findByText("event:43")).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledWith("/api/events/43", { cache: "no-store" });
+    expect(screen.queryByText("申込一覧")).toBeNull();
   });
 });

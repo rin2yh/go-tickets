@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { queryOptions } from "@tanstack/react-query";
 
 export function fetchClerkKey() {
   return Result.pipe(
@@ -23,3 +24,14 @@ export function fetchClerkKey() {
     }),
   );
 }
+
+export const clerkKeyQueryOptions = () =>
+  queryOptions({
+    queryKey: ["auth-config", "clerk-key"] as const,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async () => {
+      const result = await fetchClerkKey();
+      if (Result.isFailure(result)) throw result.error;
+      return result.value;
+    },
+  });
