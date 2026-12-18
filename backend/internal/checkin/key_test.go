@@ -2,7 +2,11 @@ package checkin_test
 
 import (
 	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
 	"strings"
 	"testing"
 
@@ -16,13 +20,44 @@ func encodedKey(b byte, length int) string {
 }
 
 func TestParseKey(t *testing.T) {
-	key, err := checkin.ParseKey(" k20261218:" + encodedKey(2, 48) + "\n")
-	if err != nil {
-		t.Fatal(err)
+	type input struct{ raw string }
+	type want struct {
+		version string
+		secret  []byte
 	}
-	if key.Version != "k20261218" || !bytes.Equal(key.Secret, bytes.Repeat([]byte{2}, 48)) {
-		t.Fatalf("key = %#v; want version k20261218 with 48 bytes", key)
-	}
+	testx.NewTable[input, want](t,
+		testx.NewCase("trims spaces around the value", input{" k20261218:" + encodedKey(2, 48) + "\n"}, want{"k20261218", bytes.Repeat([]byte{2}, 48)}),
+		testx.NewCase("32-byte key is long enough", input{"k1:" + encodedKey(1, 32)}, want{"k1", bytes.Repeat([]byte{1}, 32)}),
+		testx.NewCase("32-character version with every allowed kind of character", input{"azAZ09-_" + strings.Repeat("k", 24) + ":" + encodedKey(1, 32)}, want{"azAZ09-_" + strings.Repeat("k", 24), bytes.Repeat([]byte{1}, 32)}),
+	).Run(func(t *testing.T, in input, want want) {
+		key, err := checkin.ParseKey(in.raw)
+		if err != nil || key.Version != want.version || !bytes.Equal(key.Secret, want.secret) {
+			t.Fatalf("ParseKey() = %#v, %v; want version %q with %d bytes", key, err, want.version, len(want.secret))
+		}
+	})
+}
+
+// 版の名前に使えない文字は、許す文字の範囲（0-9・A-Z・a-z）のすぐ外側と、'-'・'_' の前後の文字で確かめる。
+func TestParseKeyRejectsVersionCharacters(t *testing.T) {
+	type input struct{ char string }
+	type want struct{}
+	testx.NewTable[input, want](t,
+		testx.NewCase("before 0", input{"/"}, want{}),
+		testx.NewCase("before A", input{"@"}, want{}),
+		testx.NewCase("after Z", input{"["}, want{}),
+		testx.NewCase("before a", input{"`"}, want{}),
+		testx.NewCase("after z", input{"{"}, want{}),
+		testx.NewCase("before -", input{"+"}, want{}),
+		testx.NewCase("after -", input{"."}, want{}),
+		testx.NewCase("before _", input{"^"}, want{}),
+		testx.NewCase("far after _", input{"~"}, want{}),
+	).Run(func(t *testing.T, in input, _ want) {
+		version := "k" + in.char + "1"
+		key, err := checkin.ParseKey(version + ":" + encodedKey(1, 32))
+		if err == nil || !strings.Contains(err.Error(), "version must be") {
+			t.Fatalf("ParseKey(version %q) = %v, %v; want a version error", version, key, err)
+		}
+	})
 }
 
 func TestParseKeyRejects(t *testing.T) {
@@ -51,6 +86,58 @@ func TestParseKeyRejects(t *testing.T) {
 			if _, secret, ok := strings.Cut(entry, ":"); ok && len(secret) > 8 && strings.Contains(err.Error(), secret) {
 				t.Fatalf("error %q contains key material", err)
 			}
+		}
+	})
+}
+
+// QR の読み取りは、この前置きでチェックインのトークンを見分ける。値を変えると配った QR が読めなくなる。
+func TestTokenPrefix(t *testing.T) {
+	if checkin.TokenPrefix != "GTCI1:" {
+		t.Fatalf("TokenPrefix = %q, want GTCI1:", checkin.TokenPrefix)
+	}
+}
+
+func hmacSHA256(secret []byte, parts ...[]byte) []byte {
+	mac := hmac.New(sha256.New, secret)
+	for _, part := range parts {
+		mac.Write(part)
+	}
+	return mac.Sum(nil)
+}
+
+func TestKeyFingerprint(t *testing.T) {
+	key := checkin.Key{Version: "k1", Secret: bytes.Repeat([]byte{7}, 32)}
+	want := hex.EncodeToString(hmacSHA256(key.Secret, []byte("fingerprint"))[:8])
+	if got := key.Fingerprint(); got != want {
+		t.Fatalf("Fingerprint() = %q, want %q", got, want)
+	}
+}
+
+func TestDeriveToken(t *testing.T) {
+	secret, salt := bytes.Repeat([]byte{7}, 32), bytes.Repeat([]byte{9}, 16)
+	id := binary.BigEndian.AppendUint64(nil, 42)
+	want := base64.RawURLEncoding.EncodeToString(hmacSHA256(secret, salt, id)[:16])
+	if got := checkin.DeriveToken(secret, salt, 42); got != want {
+		t.Fatalf("DeriveToken() = %q, want %q", got, want)
+	}
+}
+
+func TestNormalizeToken(t *testing.T) {
+	ofBytes := func(n int) string { return base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{5}, n)) }
+	type input struct{ raw string }
+	type want struct {
+		token string
+		ok    bool
+	}
+	testx.NewTable[input, want](t,
+		testx.NewCase("16-byte token", input{ofBytes(16)}, want{ofBytes(16), true}),
+		testx.NewCase("QR payload with spaces", input{" " + checkin.TokenPrefix + ofBytes(16) + "\n"}, want{ofBytes(16), true}),
+		testx.NewCase("15-byte token", input{ofBytes(15)}, want{ofBytes(15), false}),
+		testx.NewCase("17-byte token", input{ofBytes(17)}, want{ofBytes(17), false}),
+		testx.NewCase("not base64url", input{ofBytes(16)[:21] + "!"}, want{ofBytes(16)[:21] + "!", false}),
+	).Run(func(t *testing.T, in input, want want) {
+		if token, ok := checkin.NormalizeToken(in.raw); token != want.token || ok != want.ok {
+			t.Fatalf("NormalizeToken(%q) = %q, %v; want %q, %v", in.raw, token, ok, want.token, want.ok)
 		}
 	})
 }
