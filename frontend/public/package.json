@@ -6,7 +6,7 @@
     "build": "astro build",
     "lint": "oxlint .",
     "test": "vitest run",
-    "typecheck": "astro-check"
+    "typecheck": "astro-check --tsconfig tsconfig.astro-check.json && node ./node_modules/typescript-7/bin/tsc --noEmit"
   },
   "dependencies": {
     "@astrojs/react": "7.1.10",
@@ -31,6 +31,7 @@
     "babel-plugin-react-compiler": "catalog:",
     "jsdom": "catalog:",
     "typescript": "6.0.3",
+    "typescript-7": "npm:typescript@7.0.2",
     "vite": "catalog:",
     "vitest": "catalog:"
   }
