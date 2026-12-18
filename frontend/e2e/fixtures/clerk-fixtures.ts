@@ -2,11 +2,18 @@ import { clerkSetup as initializeClerk } from "@clerk/testing/playwright";
 import { expect, test as base } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { recordAuthDiagnostics } from "./auth-diagnostics";
 import { e2eUserEmail } from "./global-setup";
 
 export { e2eUserEmail };
 
-export const test = base.extend<{}, { clerkSetup: void }>({
+export const test = base.extend<{ authDiagnostics: void }, { clerkSetup: void }>({
+  authDiagnostics: [
+    async ({ page }, use, testInfo) => {
+      await recordAuthDiagnostics(page, testInfo, () => use());
+    },
+    { auto: true },
+  ],
   clerkSetup: [
     async ({ browserName: _browserName }, use) => {
       await initializeClerk({
