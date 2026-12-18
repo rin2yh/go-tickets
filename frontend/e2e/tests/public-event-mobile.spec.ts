@@ -1,3 +1,4 @@
+import { clerk } from "@clerk/testing/playwright";
 import { expect } from "@playwright/test";
 import { test } from "../fixtures/clerk-fixtures";
 import { EventDetailPage } from "../pages/event-detail-page";
@@ -15,6 +16,9 @@ test("guest browses events on a narrow screen without horizontal overflow", asyn
   await expect(eventList.heading).toBeVisible();
   await eventList.openEvent(eventName);
   await expect(eventDetail.heading(eventName)).toBeVisible();
+  // 申込の操作は、Clerk が未ログインと確かめるまで押せない「処理中…」のボタンで出る。
+  // Clerk の読み込みは CI で数秒かかることがあるので、読み込みの完了を待ってから操作を見る。
+  await clerk.loaded({ page });
 
   const signInButton = eventDetail.signInToRegisterButton(ticketName);
   await expect(eventDetail.status(ticketName, "受付中")).toBeVisible();
