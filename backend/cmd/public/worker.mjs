@@ -9,4 +9,7 @@ export default {
     }
     return fetchStaticAsset(request, env);
   },
+  async scheduled(event, env, ctx) {
+    return runtime.scheduled(event, env, ctx);
+  },
 };

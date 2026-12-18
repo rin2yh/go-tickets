@@ -3,7 +3,7 @@ go = "1.27.5"
 golangci-lint = "2.16.0"
 node = "26.7.0"
 pnpm = "11.5.1"
-"npm:wrangler" = "4.175.0"
+"npm:wrangler" = "4.176.0"
 
 [task_config]
 includes = [
@@ -53,6 +53,12 @@ mise install
 if [ ! -f .dev.vars ]; then
   cp .dev.vars.example .dev.vars
   printf "Created .dev.vars; set CLERK_SECRET_KEY before starting Workers.\\n"
+fi
+if ! grep -qE '^CHECK_IN_TOKEN_KEYS=[^<]+$' .dev.vars; then
+  grep -v '^CHECK_IN_TOKEN_KEYS=' .dev.vars > .dev.vars.tmp || true
+  printf "CHECK_IN_TOKEN_KEYS=klocal:%s\\n" "$(openssl rand -base64 32)" >> .dev.vars.tmp
+  mv .dev.vars.tmp .dev.vars
+  printf "Generated CHECK_IN_TOKEN_KEYS in .dev.vars.\\n"
 fi
 mise run install-frontend
 '''
@@ -116,6 +122,7 @@ set -eu
 node -e 'const net = require("node:net"); (async () => { for (const port of [8787, 8788]) await new Promise((resolve, reject) => { const server = net.createServer(); server.once("error", () => reject(new Error(`E2E requires port ${port} to be free; stop the existing listener and retry.`))); server.listen(port, "127.0.0.1", () => server.close(resolve)); }); })().catch(error => { console.error(error.message); process.exit(1); });'
 rm -rf .wrangler/e2e
 mise run d1-local-init
+wrangler d1 execute go-tickets --config wrangler.public.jsonc --local --persist-to .wrangler/e2e --file frontend/e2e/fixtures/check-in-seed.sql
 '''
 
 [tasks.e2e-dev]

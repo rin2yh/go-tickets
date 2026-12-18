@@ -1,7 +1,9 @@
 package checkin
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -54,7 +56,23 @@ func (h *Handler) CheckIn(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	result, err := h.commands.CheckIn(r.Context(), eventID, registrationID, h.authenticatedUserID(r))
+	// The body is optional so clients that predate QR check-in keep working.
+	var input struct {
+		Method string `json:"method"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil && !errors.Is(err, io.EOF) {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	method := input.Method
+	if method == "" {
+		method = MethodName
+	}
+	if method != MethodName && method != MethodQR {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid_method")
+		return
+	}
+	result, err := h.commands.CheckIn(r.Context(), eventID, registrationID, h.authenticatedUserID(r), method)
 	if err != nil {
 		writeCommandError(w, err)
 		return
@@ -101,4 +119,8 @@ func pathID(w http.ResponseWriter, r *http.Request, key, errorCode string) (int6
 		return 0, false
 	}
 	return id, true
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	return json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(dst) == nil
 }

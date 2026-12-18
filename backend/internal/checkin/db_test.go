@@ -28,14 +28,14 @@ func TestSQLCommandCheckInIsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	db := seededDB(t)
 	c := checkin.SQLCommand{DB: db}
-	first, err := c.CheckIn(ctx, 1, 1, "admin")
+	first, err := c.CheckIn(ctx, 1, 1, "admin", checkin.MethodName)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if first.RegistrationID != 1 || first.CheckedInAt == "" {
 		t.Fatalf("first check-in = %#v", first)
 	}
-	second, err := c.CheckIn(ctx, 1, 1, "another_admin")
+	second, err := c.CheckIn(ctx, 1, 1, "another_admin", checkin.MethodName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestSQLCommandCheckInRejects(t *testing.T) {
 		if err := (ticket.SQLCommand{DB: db}).Cancel(ctx, 11, "other"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := (checkin.SQLCommand{DB: db}).CheckIn(ctx, in.eventID, in.registrationID, "admin"); !errors.Is(err, want.err) {
+		if _, err := (checkin.SQLCommand{DB: db}).CheckIn(ctx, in.eventID, in.registrationID, "admin", checkin.MethodName); !errors.Is(err, want.err) {
 			t.Fatalf("CheckIn() error = %v; want %v", err, want.err)
 		}
 		var count int
@@ -81,7 +81,7 @@ func TestCancelAfterCheckIn(t *testing.T) {
 	db := seededDB(t)
 	c := checkin.SQLCommand{DB: db}
 	tickets := ticket.SQLCommand{DB: db}
-	if _, err := c.CheckIn(ctx, 1, 1, "admin"); err != nil {
+	if _, err := c.CheckIn(ctx, 1, 1, "admin", checkin.MethodName); err != nil {
 		t.Fatal(err)
 	}
 	if err := tickets.Cancel(ctx, 12, "user"); !errors.Is(err, ticket.ErrCheckedIn) {
@@ -110,7 +110,7 @@ func TestSQLCommandUndoRejectsOtherEvent(t *testing.T) {
 	ctx := context.Background()
 	db := seededDB(t)
 	c := checkin.SQLCommand{DB: db}
-	if _, err := c.CheckIn(ctx, 2, 2, "admin"); err != nil {
+	if _, err := c.CheckIn(ctx, 2, 2, "admin", checkin.MethodName); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Undo(ctx, 1, 2); !errors.Is(err, checkin.ErrNotFound) {
@@ -125,7 +125,7 @@ func TestSQLCommandUndoRejectsOtherEvent(t *testing.T) {
 func TestSQLQueryAttendees(t *testing.T) {
 	ctx := context.Background()
 	db := seededDB(t)
-	if _, err := (checkin.SQLCommand{DB: db}).CheckIn(ctx, 1, 1, "admin"); err != nil {
+	if _, err := (checkin.SQLCommand{DB: db}).CheckIn(ctx, 1, 1, "admin", checkin.MethodName); err != nil {
 		t.Fatal(err)
 	}
 	type input struct {
