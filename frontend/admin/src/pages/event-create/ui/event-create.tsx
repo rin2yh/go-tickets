@@ -200,7 +200,9 @@ function useEventCreation() {
     const created = await createEvent(getToken, input);
     if (Result.isFailure(created)) {
       if (created.error instanceof EventInputError)
-        setFieldErrors({ [created.error.field]: created.error.message });
+        setFieldErrors(
+          Object.fromEntries(created.error.fields.map((field) => [field, created.error.message])),
+        );
       else setFormError(created.error.message);
       setBusy(false);
       return;

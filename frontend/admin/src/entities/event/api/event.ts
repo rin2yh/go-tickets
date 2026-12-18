@@ -88,13 +88,13 @@ export function createEvent(getToken: () => Promise<string | null>, input: Event
 }
 
 interface ErrorDetail {
-  field?: EventField;
+  fields?: readonly EventField[];
   ticketFields?: readonly TicketField[];
   message: string;
 }
 
-function inputError({ field, ticketFields, message }: ErrorDetail) {
-  if (field) return new EventInputError(field, message);
+function inputError({ fields, ticketFields, message }: ErrorDetail) {
+  if (fields) return new EventInputError(fields, message);
   if (ticketFields) return new TicketInputError(ticketFields, message);
   return new Error(message);
 }
@@ -105,17 +105,19 @@ type EventBody = Record<string, string | number | null | undefined>;
 function fieldErrorDetail(code: string | undefined, body: EventBody): ErrorDetail | undefined {
   switch (code) {
     case "invalid_name":
-      return { field: "name", message: "イベント名は200文字以内で入力してください" };
+      return { fields: ["name"], message: "イベント名は200文字以内で入力してください" };
     case "description_required":
-      return { field: "description", message: "公開するイベントには説明が必要です" };
+      return { fields: ["description"], message: "公開するイベントには説明が必要です" };
     case "event_datetime_required":
-      return body.starts_at
-        ? { field: "endsAt", message: "公開するイベントには開催終了日時が必要です" }
-        : { field: "startsAt", message: "公開するイベントには開催開始日時が必要です" };
+      return missingEventDatetime(body);
+    case "invalid_starts_at":
+      return { fields: ["startsAt"], message: "開催開始日時を正しく入力してください" };
+    case "invalid_ends_at":
+      return { fields: ["endsAt"], message: "開催終了日時を正しく入力してください" };
     case "invalid_event_period":
-      return { field: "endsAt", message: "開催終了日時は開始日時より後にしてください" };
+      return { fields: ["endsAt"], message: "開催終了日時は開始日時より後にしてください" };
     case "invalid_publication_status":
-      return { field: "publicationStatus", message: "公開状態を選択してください" };
+      return { fields: ["publicationStatus"], message: "公開状態を選択してください" };
     default:
       return ticketFieldErrorDetail(code);
   }
@@ -124,9 +126,9 @@ function fieldErrorDetail(code: string | undefined, body: EventBody): ErrorDetai
 function ticketFieldErrorDetail(code: string | undefined): ErrorDetail | undefined {
   switch (code) {
     case "invalid_ticket_name":
-      return { ticketFields: ["name"], message: "種別名は1〜200文字で入力してください" };
+      return { ticketFields: ["name"], message: "チケット名は1〜200文字で入力してください" };
     case "invalid_capacity":
-      return { ticketFields: ["capacity"], message: "定員は0以上の整数で入力してください" };
+      return { ticketFields: ["capacity"], message: "定員は0以上で入力してください" };
     case "capacity_below_reserved_or_invalid_event":
       return { ticketFields: ["capacity"], message: "申込済み数を下回る定員には変更できません" };
     case "invalid_registration_period":
@@ -144,10 +146,21 @@ function ticketFieldErrorDetail(code: string | undefined): ErrorDetail | undefin
   }
 }
 
+/** 開始と終了のうち空のほうに出す。両方空なら両方に出す。 */
+function missingEventDatetime(body: EventBody): ErrorDetail {
+  if (!body.starts_at && !body.ends_at)
+    return {
+      fields: ["startsAt", "endsAt"],
+      message: "公開するイベントには開催開始・終了日時が必要です",
+    };
+  if (!body.starts_at)
+    return { fields: ["startsAt"], message: "公開するイベントには開催開始日時が必要です" };
+  return { fields: ["endsAt"], message: "公開するイベントには開催終了日時が必要です" };
+}
+
 function createErrorMessage(code: string | undefined, input: EventInput): ErrorDetail {
   const messages: Record<string, string> = {
     forbidden: "管理者権限がありません",
-    invalid_datetime: "日時を正しく入力してください",
   };
   return (
     fieldErrorDetail(code, input) ?? {
@@ -248,7 +261,6 @@ export function saveEventChange(
 export function saveErrorMessage(code: string | undefined, body: EventBody = {}): ErrorDetail {
   const messages: Record<string, string> = {
     forbidden: "管理者権限がありません",
-    invalid_datetime: "日時を正しく入力してください",
     ticket_registration_period_required: "公開前に各チケットの受付開始・終了日時を設定してください",
   };
   return (

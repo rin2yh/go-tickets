@@ -29,10 +29,10 @@ export type EventField = "name" | "description" | "startsAt" | "endsAt" | "publi
 
 export type EventFieldErrors = Partial<Record<EventField, string>>;
 
-/** 特定の入力項目に結び付くエラー。画面は全体の欄ではなく、その項目の下に出す。 */
+/** 特定の入力項目に結び付くエラー。画面は全体の欄ではなく、その項目の下に出す。1 つのコードが複数の項目を指すことがある。 */
 export class EventInputError extends Error {
   constructor(
-    readonly field: EventField,
+    readonly fields: readonly EventField[],
     message: string,
   ) {
     super(message);
