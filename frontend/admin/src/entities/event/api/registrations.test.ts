@@ -44,13 +44,17 @@ describe("registration query", () => {
       },
     );
 
-    await expect(execute(queryWithRejectedToken)).rejects.toThrow("token unavailable");
+    await expect(execute(queryWithRejectedToken)).rejects.toThrow(
+      "通信に失敗しました。接続を確かめて、もう一度お試しください",
+    );
   });
 
   it("surfaces network failures", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("network unavailable")));
 
-    await expect(query()).rejects.toThrow("network unavailable");
+    await expect(query()).rejects.toThrow(
+      "通信に失敗しました。接続を確かめて、もう一度お試しください",
+    );
   });
 
   it("returns a failure when registration data cannot be decoded", async () => {
@@ -59,6 +63,6 @@ describe("registration query", () => {
       vi.fn(async () => new Response("invalid json")),
     );
 
-    await expect(query()).rejects.toThrow(SyntaxError);
+    await expect(query()).rejects.toThrow("参加者を読み込めません");
   });
 });

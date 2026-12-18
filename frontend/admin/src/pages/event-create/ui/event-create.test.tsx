@@ -134,11 +134,15 @@ describe("イベント作成のサーバーエラー", () => {
   });
 
   it("通信に失敗した場合は全体の欄に出す", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue("offline"));
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     await openCreatePage();
     fillPublishableEvent();
     submit();
 
-    await waitFor(() => expect(formAlert()?.textContent).toBe("イベントを作成できません"));
+    await waitFor(() =>
+      expect(formAlert()?.textContent).toBe(
+        "通信に失敗しました。接続を確かめて、もう一度お試しください",
+      ),
+    );
   });
 });

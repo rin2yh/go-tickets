@@ -54,7 +54,9 @@ describe("自分の申込一覧", () => {
     await screen.findByText("Event / General");
     fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
 
-    expect(await screen.findByText("refresh unavailable")).toBeTruthy();
+    expect(
+      await screen.findByText("通信に失敗しました。接続を確かめて、もう一度お試しください"),
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "キャンセル" })).toBeNull();
     expect(screen.queryByText("Event / General")).toBeNull();
     expect(
@@ -80,7 +82,10 @@ describe("自分の申込一覧", () => {
 
     renderList();
 
-    expect(await screen.findByText("history unavailable")).toBeTruthy();
+    expect(
+      await screen.findByText("通信に失敗しました。接続を確かめて、もう一度お試しください"),
+    ).toBeTruthy();
+    expect(screen.queryByText("history unavailable")).toBeNull();
     expect(screen.queryByText("申込済みのチケットはありません。")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "再試行" }));
     expect(await screen.findByText("申込済みのチケットはありません。")).toBeTruthy();

@@ -5,8 +5,7 @@ export function fetchClerkKey() {
   return Result.pipe(
     Result.try({
       try: () => fetch("/api/auth/config"),
-      catch: (error) =>
-        error instanceof Error ? error : new Error("認証設定を取得できません", { cause: error }),
+      catch: (error) => new Error("認証設定を取得できません", { cause: error }),
     }),
     Result.andThen((response) => {
       if (!response.ok) {
@@ -18,8 +17,7 @@ export function fetchClerkKey() {
           const config: { publishableKey: string } = await response.json();
           return config.publishableKey;
         },
-        catch: (error) =>
-          error instanceof Error ? error : new Error("認証設定を取得できません", { cause: error }),
+        catch: (error) => new Error("認証設定を取得できません", { cause: error }),
       });
     }),
   );

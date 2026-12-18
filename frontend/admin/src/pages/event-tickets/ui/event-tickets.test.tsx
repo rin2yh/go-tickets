@@ -195,7 +195,9 @@ describe("チケット設定のエラー表示", () => {
     fireEvent.click(screen.getByRole("button", { name: "種別を作成" }));
 
     await waitFor(() =>
-      expect(formAlertIn("new-ticket-name")?.textContent).toBe("Failed to fetch"),
+      expect(formAlertIn("new-ticket-name")?.textContent).toBe(
+        "通信に失敗しました。接続を確かめて、もう一度お試しください",
+      ),
     );
     expect(formAlertIn("ticket-name-9")).toBeNull();
   });

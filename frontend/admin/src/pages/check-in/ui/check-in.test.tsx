@@ -135,7 +135,10 @@ describe("チェックイン", () => {
     });
 
     await renderEventPage("/check-in?event=42");
-    expect(await screen.findByText("Failed to fetch")).toBeTruthy();
+    expect(
+      await screen.findByText("通信に失敗しました。接続を確かめて、もう一度お試しください"),
+    ).toBeTruthy();
+    expect(screen.queryByText("Failed to fetch")).toBeNull();
 
     online = true;
     fireEvent.click(screen.getByRole("button", { name: "再試行" }));

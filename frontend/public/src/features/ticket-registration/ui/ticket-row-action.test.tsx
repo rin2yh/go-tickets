@@ -331,6 +331,27 @@ describe("券種行の申込操作", () => {
     expect(screen.queryByRole("button", { name: "再試行" })).toBeNull();
   });
 
+  it("申込の通信に失敗したら、ブラウザの英語の文言ではなく日本語の文言を示す", async () => {
+    signedIn();
+    stubApi(
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (input === "/api/registrations" && !init?.method) return Response.json([]);
+        throw new TypeError("Failed to fetch");
+      }),
+    );
+
+    renderRow();
+
+    const button = screen.getByRole("button", { name: "Generalを申し込む" });
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(button);
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "通信に失敗しました。接続を確かめて、もう一度お試しください",
+    );
+    expect(screen.queryByText("Failed to fetch")).toBeNull();
+  });
+
   it("申込履歴の取得失敗を表示し、再試行で回復する", async () => {
     signedIn();
     let historyRequests = 0;
@@ -344,7 +365,9 @@ describe("券種行の申込操作", () => {
 
     renderRow();
 
-    expect(await screen.findByText("history unavailable")).toBeTruthy();
+    expect(
+      await screen.findByText("通信に失敗しました。接続を確かめて、もう一度お試しください"),
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Generalを申し込む" }).hasAttribute("disabled")).toBe(
       true,
     );
