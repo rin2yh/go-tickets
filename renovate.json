@@ -4,6 +4,10 @@
     "config:recommended"
   ],
   "minimumReleaseAgePackageManagerSync": true,
+  "postUpdateOptions": [
+    "gomodTidy",
+    "pnpmDedupe"
+  ],
   "npm": {
     "minimumReleaseAge": "7 days"
   },
