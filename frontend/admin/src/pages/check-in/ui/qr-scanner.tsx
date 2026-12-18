@@ -13,6 +13,7 @@ interface BarcodeDetectorInstance {
 
 interface BarcodeDetectorConstructor {
   new (options: { formats: string[] }): BarcodeDetectorInstance;
+  getSupportedFormats?(): Promise<string[]>;
 }
 
 declare global {
@@ -26,6 +27,8 @@ type FrameReader = (video: HTMLVideoElement) => Promise<string | null>;
 type ScannerStatus = "idle" | "starting" | "scanning";
 
 const SCAN_INTERVAL_MS = 250;
+
+const READER_FAILURE = "QRコードの読み取りを開始できません。";
 
 const MANUAL_GUIDE = "QRコードの内容を下の欄に手入力するか、外付けリーダーで読み取ってください。";
 
@@ -66,20 +69,35 @@ export function QrScanner({ onDetect }: { onDetect: (value: string) => void }) {
     const stream = await openCamera();
     if (session !== camera.session) return;
     if (Result.isFailure(stream)) {
-      setError(`${stream.error}${MANUAL_GUIDE}`);
-      setStatus("idle");
+      fail(stream.error.message);
       return;
     }
     camera.stream = stream.value;
     const video = videoRef.current;
-    if (!video) return;
+    if (!video) {
+      fail("カメラを起動できません。");
+      return;
+    }
     video.srcObject = stream.value;
     await Result.try({ try: async () => video.play(), catch: () => undefined });
 
-    const reader = await createFrameReader();
+    const reader = await Result.try({
+      try: createFrameReader,
+      catch: (cause) => (cause instanceof Error ? cause : new Error(READER_FAILURE, { cause })),
+    });
     if (session !== camera.session) return;
+    if (Result.isFailure(reader)) {
+      fail(READER_FAILURE);
+      return;
+    }
     setStatus("scanning");
-    scan(session, video, reader);
+    scan(session, video, reader.value);
+  }
+
+  function fail(message: string) {
+    release();
+    setError(`${message}${MANUAL_GUIDE}`);
+    setStatus("idle");
   }
 
   function scan(session: number, video: HTMLVideoElement, reader: FrameReader) {
@@ -132,11 +150,15 @@ function releaseCamera(camera: CameraHandle) {
 
 async function openCamera() {
   const mediaDevices = navigator.mediaDevices;
-  if (!mediaDevices?.getUserMedia) return Result.fail("このブラウザではカメラを使えません。");
+  if (!mediaDevices?.getUserMedia)
+    return Result.fail(new Error("このブラウザではカメラを使えません。"));
   return Result.try({
     try: async () =>
       mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }),
-    catch: (error) => cameraErrorMessage(error instanceof DOMException ? error.name : ""),
+    catch: (error) =>
+      new Error(cameraErrorMessage(error instanceof DOMException ? error.name : ""), {
+        cause: error,
+      }),
   });
 }
 
@@ -150,7 +172,7 @@ function cameraErrorMessage(name: string) {
 
 async function createFrameReader(): Promise<FrameReader> {
   const Detector = window.BarcodeDetector;
-  if (Detector) {
+  if (Detector && (await supportsQrCode(Detector))) {
     const detector = new Detector({ formats: ["qr_code"] });
     return async (video) => {
       const codes = await detector.detect(video);
@@ -169,6 +191,12 @@ async function createFrameReader(): Promise<FrameReader> {
     context.drawImage(video, 0, 0, width, height);
     return jsQR(context.getImageData(0, 0, width, height).data, width, height)?.data ?? null;
   };
+}
+
+async function supportsQrCode(Detector: BarcodeDetectorConstructor) {
+  if (!Detector.getSupportedFormats) return true;
+  const formats = await Detector.getSupportedFormats();
+  return formats.includes("qr_code");
 }
 
 async function readFrame(reader: FrameReader, video: HTMLVideoElement) {

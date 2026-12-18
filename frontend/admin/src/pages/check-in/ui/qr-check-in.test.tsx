@@ -56,6 +56,25 @@ function stubBarcodeDetector(rawValue: string) {
   return detect;
 }
 
+function stubJsqrFrame(data: string) {
+  Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", {
+    configurable: true,
+    get: () => 2,
+  });
+  Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", {
+    configurable: true,
+    get: () => 2,
+  });
+  const pixels = new Uint8ClampedArray(16);
+  const context = { drawImage: vi.fn(), getImageData: vi.fn(() => ({ data: pixels })) };
+  Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+    configurable: true,
+    value: () => context,
+  });
+  jsqr.decode.mockReturnValue({ data });
+  return pixels;
+}
+
 const getContext = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext");
 
 afterEach(() => {
@@ -129,21 +148,7 @@ describe("QRで受付", () => {
   it("BarcodeDetector がなければ jsQR で読み取る", async () => {
     const { stream } = fakeStream();
     stubCamera(async () => stream);
-    Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", {
-      configurable: true,
-      get: () => 2,
-    });
-    Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", {
-      configurable: true,
-      get: () => 2,
-    });
-    const pixels = new Uint8ClampedArray(16);
-    const context = { drawImage: vi.fn(), getImageData: vi.fn(() => ({ data: pixels })) };
-    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
-      configurable: true,
-      value: () => context,
-    });
-    jsqr.decode.mockReturnValue({ data: "GTCI1:yyy" });
+    const pixels = stubJsqrFrame("GTCI1:yyy");
     const fetchMock = stubApi(() => Response.json(resolved()));
 
     await openQrMode();
@@ -153,6 +158,50 @@ describe("QRで受付", () => {
     expect(await screen.findByRole("region", { name: "照合" })).toBeTruthy();
     expect(jsqr.decode).toHaveBeenCalledWith(pixels, 2, 2);
     expect(resolveCalls(fetchMock)[0]?.[1]?.body).toBe(JSON.stringify({ token: "GTCI1:yyy" }));
+  });
+
+  it("BarcodeDetector が QR に対応していなければ jsQR で読み取る", async () => {
+    const { stream } = fakeStream();
+    stubCamera(async () => stream);
+    const detect = vi.fn(async () => []);
+    vi.stubGlobal(
+      "BarcodeDetector",
+      class {
+        static getSupportedFormats = async () => ["ean_13"];
+        detect = detect;
+      },
+    );
+    const pixels = stubJsqrFrame("GTCI1:yyy");
+    stubApi(() => Response.json(resolved()));
+
+    await openQrMode();
+    fireEvent.click(screen.getByRole("button", { name: "カメラで読み取る" }));
+
+    expect(await screen.findByRole("region", { name: "照合" })).toBeTruthy();
+    expect(jsqr.decode).toHaveBeenCalledWith(pixels, 2, 2);
+    expect(detect).not.toHaveBeenCalled();
+  });
+
+  it("Detector の生成が throw したら手入力の案内が出て track.stop が呼ばれる", async () => {
+    const { track, stream } = fakeStream();
+    stubCamera(async () => stream);
+    vi.stubGlobal(
+      "BarcodeDetector",
+      vi.fn(function BarcodeDetector() {
+        throw new TypeError("unsupported");
+      }),
+    );
+    stubApi(() => Response.json(resolved()));
+
+    await openQrMode();
+    fireEvent.click(screen.getByRole("button", { name: "カメラで読み取る" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "QRコードの読み取りを開始できません。QRコードの内容を下の欄に手入力するか、外付けリーダーで読み取ってください。",
+    );
+    expect(track.stop).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "カメラで読み取る" })).toBeTruthy();
+    expect(screen.queryByText("カメラを起動しています。")).toBeNull();
   });
 
   it("カメラの権限が拒否されたら手入力へ誘導する", async () => {

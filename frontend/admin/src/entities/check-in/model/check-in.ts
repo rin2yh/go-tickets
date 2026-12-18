@@ -20,7 +20,7 @@ export interface CheckInState {
 
 export type CheckInAction = "check-in" | "undo";
 
-export type CheckInMethod = "manual" | "qr";
+export type CheckInMethod = "name" | "qr";
 
 export interface ResolvedCheckInToken {
   registration_id: number;

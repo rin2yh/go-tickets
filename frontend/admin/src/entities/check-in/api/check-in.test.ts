@@ -151,6 +151,17 @@ describe("check-in token resolve", () => {
     expect(Result.isFailure(result) && result.error.message).toBe(message);
   });
 
+  it("fails when the registration id is missing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ name: "Ada Lovelace", ticket_name: "General" })),
+    );
+
+    const result = await resolveCheckInToken(token, "42", "abc");
+
+    expect(Result.isFailure(result) && result.error.message).toBe("QRコードを照会できませんでした");
+  });
+
   it("keeps network failures as they are", async () => {
     const failure = new TypeError("Failed to fetch");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(failure));

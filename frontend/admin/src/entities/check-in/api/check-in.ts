@@ -64,7 +64,7 @@ export function updateCheckIn(
   eventId: string,
   registrationId: number,
   action: CheckInAction,
-  method: CheckInMethod = "manual",
+  method: CheckInMethod = "name",
 ) {
   const fallback = action === "check-in" ? "受付できませんでした" : "受付を取り消せませんでした";
   return Result.pipe(
@@ -165,12 +165,16 @@ export function resolveCheckInToken(
 
       return Result.pipe(
         payload,
-        Result.map((result): ResolvedCheckInToken => ({
-          registration_id: result.registration_id ?? 0,
-          name: result.name ?? "",
-          ticket_name: result.ticket_name ?? "",
-          checked_in_at: result.checked_in_at ?? null,
-        })),
+        Result.andThen((result) => {
+          const registrationId = result.registration_id;
+          if (typeof registrationId !== "number") return Result.fail(new Error(RESOLVE_FALLBACK));
+          return Result.succeed<ResolvedCheckInToken>({
+            registration_id: registrationId,
+            name: result.name ?? "",
+            ticket_name: result.ticket_name ?? "",
+            checked_in_at: result.checked_in_at ?? null,
+          });
+        }),
       );
     }),
   );
