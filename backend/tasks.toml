@@ -5,6 +5,12 @@ dir = "backend"
 # ./... は tool/lint の analyzer のテストも含む。別のタスクで重ねて流さない。
 run = "go test ./..."
 
+[generate-go]
+description = "Regenerate Go files such as mimic mocks"
+hide = true
+dir = "backend"
+run = "go generate ./..."
+
 [lint-go]
 description = "Lint Go packages with golangci-lint"
 hide = true
