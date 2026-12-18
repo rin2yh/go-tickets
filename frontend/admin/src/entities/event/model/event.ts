@@ -46,7 +46,8 @@ export function validateEventInput(input: EventInput): EventFieldErrors {
   const errors: EventFieldErrors = {};
   const name = input.name.trim();
   if (name === "") errors.name = "イベント名を入力してください";
-  else if (name.length > EVENT_NAME_MAX_LENGTH)
+  // backend と同じく、UTF-16 の長さではなく文字（コードポイント）の数で数える。
+  else if ([...name].length > EVENT_NAME_MAX_LENGTH)
     errors.name = `イベント名は${EVENT_NAME_MAX_LENGTH}文字以内で入力してください`;
   if (input.publication_status === "published") {
     if (input.description.trim() === "") errors.description = "公開するイベントには説明が必要です";

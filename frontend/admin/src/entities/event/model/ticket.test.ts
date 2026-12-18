@@ -20,6 +20,22 @@ describe("validateTicketInput", () => {
     expect(validateTicketInput({ ...ticket, name })).toEqual({ name: message });
   });
 
+  // 絵文字（サロゲートペア）は UTF-16 では 2 つと数えるが、backend と同じく 1 文字と数える。
+  it.each([
+    ["200 emoji", "😀".repeat(200)],
+    ["200 mixed characters", "あ😀a".repeat(66) + "𠮷𠮷"],
+  ])("accepts a name of exactly 200 characters: %s", (_, name) => {
+    expect([...name]).toHaveLength(200);
+    expect(validateTicketInput({ ...ticket, name })).toEqual({});
+  });
+
+  it.each([
+    ["", "種別名を入力してください"],
+    ["😀".repeat(201), "種別名は200文字以内で入力してください"],
+  ])("rejects the name %j", (name, message) => {
+    expect(validateTicketInput({ ...ticket, name })).toEqual({ name: message });
+  });
+
   it.each([Number.NaN, -1, 1.5])("rejects the capacity %d", (capacity) => {
     expect(validateTicketInput({ ...ticket, capacity })).toEqual({
       capacity: "定員は0以上の整数で入力してください",

@@ -137,7 +137,7 @@ describe("チケット設定のエラー表示", () => {
   });
 
   it.each([
-    ["invalid_ticket_name", ["ticket-name-9"], "チケット名は1〜200文字で入力してください"],
+    ["invalid_ticket_name", ["ticket-name-9"], "種別名を1〜200文字で入力してください"],
     [
       "capacity_below_reserved_or_invalid_event",
       ["ticket-capacity-9"],

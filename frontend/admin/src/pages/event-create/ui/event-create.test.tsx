@@ -93,9 +93,7 @@ describe("イベント作成のサーバーエラー", () => {
     fillPublishableEvent();
     submit();
 
-    await waitFor(() =>
-      expectFieldError("イベント名", "イベント名は200文字以内で入力してください"),
-    );
+    await waitFor(() => expectFieldError("イベント名", "イベント名を1〜200文字で入力してください"));
     expect(formAlert()).toBeNull();
   });
 
