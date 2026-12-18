@@ -2,5 +2,4 @@
 set -eu
 
 root=$(git rev-parse --show-toplevel)
-(cd "$root/backend" && mise run test)
-(cd "$root/frontend" && mise exec -- pnpm test)
+(cd "$root" && mise run test)
