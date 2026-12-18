@@ -122,6 +122,7 @@ set -eu
 node -e 'const net = require("node:net"); (async () => { for (const port of [8787, 8788]) await new Promise((resolve, reject) => { const server = net.createServer(); server.once("error", () => reject(new Error(`E2E requires port ${port} to be free; stop the existing listener and retry.`))); server.listen(port, "127.0.0.1", () => server.close(resolve)); }); })().catch(error => { console.error(error.message); process.exit(1); });'
 rm -rf .wrangler/e2e
 mise run d1-local-init
+wrangler d1 execute go-tickets --config wrangler.public.jsonc --local --persist-to .wrangler/e2e --file frontend/e2e/fixtures/check-in-seed.sql
 '''
 
 [tasks.e2e-dev]

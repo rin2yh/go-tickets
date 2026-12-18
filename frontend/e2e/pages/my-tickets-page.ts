@@ -20,6 +20,14 @@ export class MyTicketsPage {
       .getByRole("button", { name: "キャンセル" });
   }
 
+  showQrButton(eventName: string, ticketName: string): Locator {
+    return this.page.getByRole("button", { name: `${eventName} / ${ticketName}の受付用QRを表示` });
+  }
+
+  qrCode(eventName: string, ticketName: string): Locator {
+    return this.page.getByRole("img", { name: `${eventName} / ${ticketName}の受付用QRコード` });
+  }
+
   async goto() {
     await this.page.getByRole("link", { name: "自分のチケット" }).click();
   }

@@ -19,5 +19,8 @@ mise run e2e-prepare
 echo "==> Building Public Worker assets for E2E"
 PUBLIC_EVENTS_JSON="$(cat frontend/e2e/fixtures/public-events.json)" mise run build-public
 
+echo "==> Building Admin Worker assets for E2E"
+mise run build-admin
+
 echo "==> Running Playwright E2E tests"
 (cd frontend && mise exec -- pnpm --filter @go-tickets/e2e test)

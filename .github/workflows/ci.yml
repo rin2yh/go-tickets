@@ -230,14 +230,23 @@ jobs:
           EOF
           wrangler d1 migrations apply go-tickets --config wrangler.public.jsonc --local --persist-to .wrangler/e2e
           wrangler d1 execute go-tickets --config wrangler.public.jsonc --local --persist-to .wrangler/e2e --file backend/scripts/seed-local.sql
+          wrangler d1 execute go-tickets --config wrangler.public.jsonc --local --persist-to .wrangler/e2e --file frontend/e2e/fixtures/check-in-seed.sql
       - name: Build Public frontend assets
         working-directory: frontend
         run: PUBLIC_EVENTS_JSON="$(cat e2e/fixtures/public-events.json)" pnpm --filter @go-tickets/public build
+      - name: Build Admin frontend assets
+        working-directory: frontend
+        run: pnpm --filter @go-tickets/admin build
       - *setup-go
       - name: Build Public Worker
         working-directory: backend
         env:
           WORKER_APP: public
+        run: *build-worker
+      - name: Build Admin Worker
+        working-directory: backend
+        env:
+          WORKER_APP: admin
         run: *build-worker
       - name: Run E2E tests
         working-directory: frontend
