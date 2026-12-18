@@ -54,13 +54,16 @@ description = "Add a local QR check-in token key to .dev.vars when it has none"
 hide = true
 # QR 受付の鍵がない、<…> のまま、旧名の CHECK_IN_TOKEN_KEYS だけ、のときだけローカル用の鍵を生成して足す。
 # 本番の鍵とは無関係の使い捨ての鍵で、値は表示しない。.dev.vars がなければ何もしない（init が作る）。
+# 作業用のファイルは 600 で作り、.dev.vars へは上書きで書き戻す。mv で置き換えないので、元のパーミッションのまま。
 run = '''
 set -eu
 [ -f .dev.vars ] || exit 0
 if ! grep -qE '^CHECK_IN_TOKEN_KEY=[^<,]+$' .dev.vars; then
+  umask 077
   grep -vE '^CHECK_IN_TOKEN_KEYS?=' .dev.vars > .dev.vars.tmp || true
   printf "CHECK_IN_TOKEN_KEY=klocal:%s\\n" "$(openssl rand -base64 32)" >> .dev.vars.tmp
-  mv .dev.vars.tmp .dev.vars
+  cat .dev.vars.tmp > .dev.vars
+  rm -f .dev.vars.tmp
   printf "Generated CHECK_IN_TOKEN_KEY in .dev.vars.\\n"
 fi
 '''
@@ -72,7 +75,8 @@ run = '''
 set -eu
 mise install
 if [ ! -f .dev.vars ]; then
-  cp .dev.vars.example .dev.vars
+  # 秘密を書き込むファイルなので、本人だけが読み書きできる 600 で作る。
+  (umask 077 && cp .dev.vars.example .dev.vars)
   printf "Created .dev.vars; set CLERK_SECRET_KEY before starting Workers.\\n"
 fi
 mise run ensure-check-in-key
