@@ -57,6 +57,19 @@ describe("イベント作成の送信前の検証", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("絵文字を含む201文字の名前は、入力欄で切られずに項目のエラーになる", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await openCreatePage();
+    // ブラウザの maxLength は UTF-16 で数えるので付けない。絵文字の名前も200文字まで入れられる。
+    expect(screen.getByLabelText("イベント名").hasAttribute("maxlength")).toBe(false);
+    fill("イベント名", "😀".repeat(201));
+    submit();
+
+    expectFieldError("イベント名", "イベント名は200文字以内で入力してください");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("終了が開始以前なら終了の項目の下へ出す", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

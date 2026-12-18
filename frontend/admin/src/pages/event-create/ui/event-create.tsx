@@ -19,7 +19,6 @@ import { Textarea } from "@go-tickets/ui/components/textarea";
 import { toUTC } from "../../../shared/lib/datetime";
 import {
   createEvent,
-  EVENT_NAME_MAX_LENGTH,
   EventInputError,
   validateEventInput,
   type EventFieldErrors,
@@ -72,7 +71,6 @@ export function Events() {
                 aria-describedby="event-name-error"
                 value={form.name}
                 onChange={(e) => update("name", e.target.value)}
-                maxLength={EVENT_NAME_MAX_LENGTH}
                 placeholder="例: 春のカンファレンス"
               />
               <FieldError id="event-name-error">{fieldErrors.name}</FieldError>

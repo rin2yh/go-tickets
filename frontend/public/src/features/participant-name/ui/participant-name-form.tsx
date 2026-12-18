@@ -8,7 +8,6 @@ import { Field, FieldError, FieldLabel } from "@go-tickets/ui/components/field";
 import { Input } from "@go-tickets/ui/components/input";
 import {
   ParticipantNameInputError,
-  participantNameMaxLength,
   saveParticipantName,
   validateParticipantName,
 } from "../api/participant-name";
@@ -45,7 +44,6 @@ export function ParticipantNameForm({
               id={inputId}
               className="h-10.5 rounded-md border border-border px-3"
               value={name}
-              maxLength={participantNameMaxLength}
               required
               aria-invalid={fieldError ? true : undefined}
               aria-describedby={fieldError ? fieldErrorId : undefined}
