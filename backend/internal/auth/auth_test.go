@@ -13,6 +13,8 @@ import (
 
 	"github.com/go-jose/go-jose/v3"
 	"github.com/rin2yh/go-tickets/internal/test/store"
+	httpx "github.com/rin2yh/go-tickets/x/http"
+	"github.com/rin2yh/go-tickets/x/test"
 )
 
 func TestAuthenticator(t *testing.T) {
@@ -95,7 +97,7 @@ func TestAuthenticator(t *testing.T) {
 				t.Fatal(err)
 			}
 			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if got := UserID(r); got != tc.user {
+				if got := httpx.UserID(r); got != tc.user {
 					t.Errorf("authenticated user = %q, want %q", got, tc.user)
 				}
 				w.WriteHeader(http.StatusNoContent)
@@ -177,4 +179,38 @@ func signToken(t *testing.T, key *rsa.PrivateKey, keyID string, claims map[strin
 		t.Fatal("invalid compact token")
 	}
 	return compact
+}
+
+func TestAdminOnly(t *testing.T) {
+	type input struct {
+		userID   string
+		closedDB bool
+	}
+	type want struct{ status int }
+	testx.NewTable[input, want](t,
+		testx.NewCase("administrator", input{userID: "admin"}, want{http.StatusNoContent}),
+		testx.NewCase("regular user", input{userID: "user"}, want{http.StatusForbidden}),
+		testx.NewCase("unauthenticated", input{}, want{http.StatusUnauthorized}),
+		testx.NewCase("unauthenticated skips the lookup", input{closedDB: true}, want{http.StatusUnauthorized}),
+		testx.NewCase("lookup failure", input{userID: "admin", closedDB: true}, want{http.StatusInternalServerError}),
+	).Run(func(t *testing.T, in input, want want) {
+		db := store.NewDB(t)
+		store.Seed(t, db)
+		if in.closedDB {
+			if err := db.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := httptest.NewRequest(http.MethodGet, "/api/admin/events", nil)
+		if in.userID != "" {
+			r = r.WithContext(httpx.WithUserID(r.Context(), in.userID))
+		}
+		w := httptest.NewRecorder()
+		AdminOnly(db)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})).ServeHTTP(w, r)
+		if w.Code != want.status {
+			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
+		}
+	})
 }

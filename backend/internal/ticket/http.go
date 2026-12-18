@@ -15,18 +15,17 @@ import (
 )
 
 type Handler struct {
-	queries             Query
-	commands            Command
-	authenticatedUserID func(*http.Request) string
-	profiles            ParticipantProfile
+	queries  Query
+	commands Command
+	profiles ParticipantProfile
 }
 
 type ParticipantProfile interface {
 	Name(context.Context, string) (string, error)
 }
 
-func NewHandler(queries Query, commands Command, authenticatedUserID func(*http.Request) string, profiles ParticipantProfile) *Handler {
-	return &Handler{queries: queries, commands: commands, authenticatedUserID: authenticatedUserID, profiles: profiles}
+func NewHandler(queries Query, commands Command, profiles ParticipantProfile) *Handler {
+	return &Handler{queries: queries, commands: commands, profiles: profiles}
 }
 
 func (h *Handler) Health(w http.ResponseWriter, _ *http.Request) {
@@ -40,7 +39,7 @@ func (h *Handler) AuthConfig(publishableKey string) http.HandlerFunc {
 }
 
 func (h *Handler) Registrations(w http.ResponseWriter, r *http.Request) {
-	userID := h.authenticatedUserID(r)
+	userID := httpx.UserID(r)
 	registrations, err := h.queries.Registrations(r.Context(), userID)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "database_error")
@@ -60,7 +59,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
-	userID := h.authenticatedUserID(r)
+	userID := httpx.UserID(r)
 	if h.profiles == nil {
 		httpx.WriteError(w, http.StatusBadGateway, "profile_unavailable")
 		return
@@ -98,7 +97,7 @@ func (h *Handler) CancelRegistration(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
-	err := h.commands.Cancel(r.Context(), input.TicketTypeID, h.authenticatedUserID(r))
+	err := h.commands.Cancel(r.Context(), input.TicketTypeID, httpx.UserID(r))
 	switch {
 	case err == nil:
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "cancelled"})

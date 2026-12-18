@@ -12,14 +12,13 @@ import (
 	"github.com/rin2yh/go-tickets/internal/auth"
 	"github.com/rin2yh/go-tickets/internal/checkin"
 	"github.com/rin2yh/go-tickets/internal/ticket"
+	httpx "github.com/rin2yh/go-tickets/x/http"
 	"github.com/rin2yh/go-tickets/x/test"
 )
 
-func testUserID(r *http.Request) string { return r.Header.Get("X-Test-Authenticated-User") }
-
 func testMux(db *sql.DB, queries checkin.Query, commands checkin.Command) *http.ServeMux {
-	h := checkin.NewHandler(queries, commands, testUserID)
-	adminOnly := auth.AdminOnly(testUserID, func(ctx context.Context, userID string) (bool, error) { return auth.IsAdmin(ctx, db, userID) })
+	h := checkin.NewHandler(queries, commands)
+	adminOnly := auth.AdminOnly(db)
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/admin/events/{id}/check-ins", adminOnly(http.HandlerFunc(h.Attendees)))
 	mux.Handle("PUT /api/admin/events/{id}/registrations/{registrationId}/check-in", adminOnly(http.HandlerFunc(h.CheckIn)))
@@ -29,12 +28,17 @@ func testMux(db *sql.DB, queries checkin.Query, commands checkin.Command) *http.
 
 func serve(mux *http.ServeMux, method, path, user string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, path, nil)
-	if user != "" {
-		r.Header.Set("X-Test-Authenticated-User", user)
-	}
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, r)
+	mux.ServeHTTP(w, asUser(r, user))
 	return w
+}
+
+// asUser は、認証を通った request と同じく、利用者 ID を context に入れる。user が空なら認証していない request のまま返す。
+func asUser(r *http.Request, user string) *http.Request {
+	if user == "" {
+		return r
+	}
+	return r.WithContext(httpx.WithUserID(r.Context(), user))
 }
 
 func sqlMux(t *testing.T) (*sql.DB, *http.ServeMux) {

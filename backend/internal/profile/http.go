@@ -94,12 +94,11 @@ func (s *Store) syncProjection(ctx context.Context, userID, name string) error {
 }
 
 type Handler struct {
-	Store  *Store
-	UserID func(*http.Request) string
+	Store *Store
 }
 
 func (h Handler) Get(w http.ResponseWriter, r *http.Request) {
-	name, err := h.Store.Name(r.Context(), h.UserID(r))
+	name, err := h.Store.Name(r.Context(), httpx.UserID(r))
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadGateway, "profile_unavailable")
 		return
@@ -120,7 +119,7 @@ func (h Handler) Save(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid_name")
 		return
 	}
-	if err := h.Store.Save(r.Context(), h.UserID(r), name); err != nil {
+	if err := h.Store.Save(r.Context(), httpx.UserID(r), name); err != nil {
 		httpx.WriteError(w, http.StatusBadGateway, "profile_unavailable")
 		return
 	}

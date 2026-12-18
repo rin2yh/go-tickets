@@ -14,6 +14,7 @@ import (
 	clerkuser "github.com/clerk/clerk-sdk-go/v2/user"
 	"github.com/rin2yh/go-tickets/internal/profile"
 	"github.com/rin2yh/go-tickets/internal/test/store"
+	httpx "github.com/rin2yh/go-tickets/x/http"
 	"github.com/rin2yh/go-tickets/x/test"
 )
 
@@ -177,7 +178,7 @@ func TestProfileHandler(t *testing.T) {
 	t.Run("Get returns the profile name", func(t *testing.T) {
 		s, _ := newStore(t, &profile.ClerkUsersMock{GetFunc: userWithMetadata(`{"participant_name":"Ada"}`)})
 		w := httptest.NewRecorder()
-		profile.Handler{Store: s, UserID: func(*http.Request) string { return "user_1" }}.Get(w, httptest.NewRequest(http.MethodGet, "/profile", nil))
+		profile.Handler{Store: s}.Get(w, asUser(httptest.NewRequest(http.MethodGet, "/profile", nil)))
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"name":"Ada"`) {
 			t.Fatalf("response = %d %s", w.Code, w.Body.String())
 		}
@@ -185,7 +186,7 @@ func TestProfileHandler(t *testing.T) {
 	t.Run("Save persists and returns a trimmed name", func(t *testing.T) {
 		s, db := newStore(t, &profile.ClerkUsersMock{UpdateMetadataFunc: updated})
 		w := httptest.NewRecorder()
-		profile.Handler{Store: s, UserID: func(*http.Request) string { return "user_1" }}.Save(w, httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(`{"name":"  Ada  "}`)))
+		profile.Handler{Store: s}.Save(w, asUser(httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(`{"name":"  Ada  "}`))))
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"name":"Ada"`) {
 			t.Fatalf("response = %d %s", w.Code, w.Body.String())
 		}
@@ -197,7 +198,7 @@ func TestProfileHandler(t *testing.T) {
 	t.Run("Get maps Clerk errors to bad gateway", func(t *testing.T) {
 		s, _ := newStore(t, &profile.ClerkUsersMock{GetFunc: clerkFails})
 		w := httptest.NewRecorder()
-		profile.Handler{Store: s, UserID: func(*http.Request) string { return "user_1" }}.Get(w, httptest.NewRequest(http.MethodGet, "/profile", nil))
+		profile.Handler{Store: s}.Get(w, asUser(httptest.NewRequest(http.MethodGet, "/profile", nil)))
 		if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "profile_unavailable") {
 			t.Fatalf("response = %d %s", w.Code, w.Body.String())
 		}
@@ -215,7 +216,7 @@ func TestProfileHandler(t *testing.T) {
 	).Run(func(t *testing.T, in input, want want) {
 		s, _ := newStore(t, &profile.ClerkUsersMock{UpdateMetadataFunc: updated})
 		w := httptest.NewRecorder()
-		profile.Handler{Store: s, UserID: func(*http.Request) string { return "user_1" }}.Save(w, httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(in.body)))
+		profile.Handler{Store: s}.Save(w, asUser(httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(in.body))))
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -223,9 +224,14 @@ func TestProfileHandler(t *testing.T) {
 	t.Run("Save maps Clerk errors to bad gateway", func(t *testing.T) {
 		s, _ := newStore(t, &profile.ClerkUsersMock{UpdateMetadataFunc: updateFails})
 		w := httptest.NewRecorder()
-		profile.Handler{Store: s, UserID: func(*http.Request) string { return "user_1" }}.Save(w, httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(`{"name":"Ada"}`)))
+		profile.Handler{Store: s}.Save(w, asUser(httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(`{"name":"Ada"}`))))
 		if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "profile_unavailable") {
 			t.Fatalf("response = %d %s", w.Code, w.Body.String())
 		}
 	})
+}
+
+// asUser は、認証を通った request と同じく、利用者 ID を context に入れる。
+func asUser(r *http.Request) *http.Request {
+	return r.WithContext(httpx.WithUserID(r.Context(), "user_1"))
 }

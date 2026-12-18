@@ -231,21 +231,18 @@ func tokenDB(t *testing.T, setup string) *sql.DB {
 }
 
 func tokenMux(db *sql.DB, key *checkin.Key) *http.ServeMux {
-	h := checkin.NewTokenHandler(checkin.SQLTokens{DB: db}, key, testUserID)
-	adminOnly := auth.AdminOnly(testUserID, func(ctx context.Context, userID string) (bool, error) { return auth.IsAdmin(ctx, db, userID) })
+	h := checkin.NewTokenHandler(checkin.SQLTokens{DB: db}, key)
+	adminOnly := auth.AdminOnly(db)
 	mux := http.NewServeMux()
-	mux.Handle("POST /api/check-in-token", auth.Authenticated(testUserID)(http.HandlerFunc(h.Issue)))
+	mux.Handle("POST /api/check-in-token", auth.Authenticated(http.HandlerFunc(h.Issue)))
 	mux.Handle("POST /api/admin/events/{id}/check-in-tokens/resolve", adminOnly(http.HandlerFunc(h.Resolve)))
 	return mux
 }
 
 func post(mux http.Handler, path, user, body string) (int, map[string]any) {
 	r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
-	if user != "" {
-		r.Header.Set("X-Test-Authenticated-User", user)
-	}
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, r)
+	mux.ServeHTTP(w, asUser(r, user))
 	var decoded map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &decoded)
 	return w.Code, decoded
@@ -367,9 +364,8 @@ func TestCheckInHandlerRecordsTheMethod(t *testing.T) {
 	).Run(func(t *testing.T, in input, want want) {
 		db, mux := sqlMux(t)
 		r := httptest.NewRequest(http.MethodPut, "/api/admin/events/1/registrations/1/check-in", bytes.NewBufferString(in.body))
-		r.Header.Set("X-Test-Authenticated-User", "admin")
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, r)
+		mux.ServeHTTP(w, asUser(r, "admin"))
 		if w.Code != want.status {
 			t.Fatalf("status = %d %s; want %d", w.Code, w.Body.String(), want.status)
 		}

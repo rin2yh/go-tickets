@@ -45,17 +45,17 @@ func main() {
 	clerkSecret := cloudflare.Getenv("CLERK_SECRET_KEY")
 	clerkUsers := clerkuser.NewClient(&clerk.ClientConfig{BackendConfig: clerk.BackendConfig{Key: &clerkSecret, HTTPClient: client}})
 	profiles := profile.NewStore(clerkUsers, db)
-	handler := ticket.NewHandler(ticket.SQLQuery{DB: db}, ticket.SQLCommand{DB: db}, auth.UserID, profiles)
-	profileHandler := profile.Handler{Store: profiles, UserID: auth.UserID}
+	handler := ticket.NewHandler(ticket.SQLQuery{DB: db}, ticket.SQLCommand{DB: db}, profiles)
+	profileHandler := profile.Handler{Store: profiles}
 	events := event.NewHandler(event.SQLQuery{DB: db}, event.SQLCommand{DB: db})
 	key := checkInTokenKey(cloudflare.Getenv("CHECK_IN_TOKEN_KEY"), cloudflare.Getenv("CHECK_IN_TOKEN_KEYS"))
-	tokens := checkin.NewTokenHandler(checkin.SQLTokens{DB: db}, key, auth.UserID)
+	tokens := checkin.NewTokenHandler(checkin.SQLTokens{DB: db}, key)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handler.Health)
 	mux.Handle("GET /api/auth/config", handler.AuthConfig(cloudflare.Getenv("CLERK_PUBLISHABLE_KEY")))
 	mux.HandleFunc("GET /api/events", events.Events)
 	mux.HandleFunc("GET /api/events/{id}", events.Event)
-	protected := auth.Authenticated(auth.UserID)
+	protected := auth.Authenticated
 	mux.Handle("GET /api/registrations", protected(http.HandlerFunc(handler.Registrations)))
 	mux.Handle("GET /api/profile", protected(http.HandlerFunc(profileHandler.Get)))
 	mux.Handle("PUT /api/profile", protected(http.HandlerFunc(profileHandler.Save)))
