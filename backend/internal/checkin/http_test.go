@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/rin2yh/go-tickets/internal/auth"
@@ -69,6 +70,15 @@ func TestCheckInHandler(t *testing.T) {
 		testx.NewCase("undo rejects a regular user", input{http.MethodDelete, "/api/admin/events/1/registrations/1/check-in", "user"}, want{http.StatusForbidden, "forbidden"}),
 		testx.NewCase("list rejects a regular user", input{http.MethodGet, "/api/admin/events/1/check-ins", "user"}, want{http.StatusForbidden, "forbidden"}),
 		testx.NewCase("list rejects an invalid page", input{http.MethodGet, "/api/admin/events/1/check-ins?page=0", "admin"}, want{http.StatusBadRequest, "invalid_page"}),
+		testx.NewCase("list accepts the first page", input{http.MethodGet, "/api/admin/events/1/check-ins?page=1", "admin"}, want{status: http.StatusOK}),
+		testx.NewCase("list rejects an invalid event id", input{http.MethodGet, "/api/admin/events/x/check-ins", "admin"}, want{http.StatusBadRequest, "invalid_event_id"}),
+		testx.NewCase("list accepts a 100-character query", input{http.MethodGet, "/api/admin/events/1/check-ins?q=" + strings.Repeat("a", 100), "admin"}, want{status: http.StatusOK}),
+		testx.NewCase("list rejects a 101-character query", input{http.MethodGet, "/api/admin/events/1/check-ins?q=" + strings.Repeat("a", 101), "admin"}, want{http.StatusBadRequest, "invalid_query"}),
+		testx.NewCase("rejects a negative event id", input{http.MethodPut, "/api/admin/events/-1/registrations/1/check-in", "admin"}, want{http.StatusBadRequest, "invalid_event_id"}),
+		testx.NewCase("reads ids in base 10", input{http.MethodPut, "/api/admin/events/9/registrations/1/check-in", "admin"}, want{http.StatusNotFound, "registration_not_found"}),
+		testx.NewCase("rejects a non-decimal id", input{http.MethodPut, "/api/admin/events/1a/registrations/1/check-in", "admin"}, want{http.StatusBadRequest, "invalid_event_id"}),
+		testx.NewCase("accepts the largest 64-bit id", input{http.MethodPut, "/api/admin/events/9223372036854775807/registrations/1/check-in", "admin"}, want{http.StatusNotFound, "registration_not_found"}),
+		testx.NewCase("undo rejects an invalid registration id", input{http.MethodDelete, "/api/admin/events/1/registrations/0/check-in", "admin"}, want{http.StatusBadRequest, "invalid_registration_id"}),
 	).Run(func(t *testing.T, in input, want want) {
 		_, mux := sqlMux(t)
 		w := serve(mux, in.method, in.path, in.user)
@@ -112,8 +122,8 @@ func TestCheckInHandlerIsIdempotent(t *testing.T) {
 	}
 
 	for range 2 {
-		if w := serve(mux, http.MethodDelete, "/api/admin/events/1/registrations/1/check-in", "admin"); w.Code != http.StatusOK {
-			t.Fatalf("undo status = %d: %s", w.Code, w.Body.String())
+		if w := serve(mux, http.MethodDelete, "/api/admin/events/1/registrations/1/check-in", "admin"); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"checked_in_at":null,"registration_id":1}` {
+			t.Fatalf("undo = %d %s", w.Code, w.Body.String())
 		}
 	}
 	if err := (ticket.SQLCommand{DB: db}).Cancel(context.Background(), 12, "user"); err != nil {
@@ -169,8 +179,32 @@ func TestCheckInHandlerDatabaseErrors(t *testing.T) {
 			UndoFunc: func(context.Context, int64, int64) error { return failure },
 		}
 		w := serve(testMux(db, query, command), in.method, in.path, "admin")
-		if w.Code != want.status {
-			t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+		if w.Code != want.status || !strings.Contains(w.Body.String(), `"database_error"`) {
+			t.Fatalf("response = %d %s; want %d database_error", w.Code, w.Body.String(), want.status)
+		}
+	})
+}
+
+// 応答の JSON の名前は Admin の画面が読む。名前を変えると画面が値を読めなくなる。
+func TestHandlerResponseFields(t *testing.T) {
+	checkedInAt := "2026-12-18 10:00:00"
+	query := &checkin.QueryMock{AttendeesFunc: func(context.Context, int64, string, int) (checkin.Page, error) {
+		return checkin.Page{Items: []checkin.Attendee{{RegistrationID: 1, Name: "Ada", TicketTypeID: 12, TicketName: "Zed", CheckedInAt: &checkedInAt}}, Total: 1, Active: 2, CheckedIn: 1}, nil
+	}}
+	command := &checkin.CommandMock{CheckInFunc: func(context.Context, int64, int64, string, string) (checkin.CheckIn, error) {
+		return checkin.CheckIn{RegistrationID: 1, CheckedInAt: checkedInAt}, nil
+	}}
+	type input struct{ method, path string }
+	type want struct{ body string }
+	testx.NewTable[input, want](t,
+		testx.NewCase("attendees", input{http.MethodGet, "/api/admin/events/1/check-ins"},
+			want{`{"items":[{"registration_id":1,"name":"Ada","ticket_type_id":12,"ticket_name":"Zed","checked_in_at":"2026-12-18 10:00:00"}],"total":1,"active":2,"checked_in":1}`}),
+		testx.NewCase("check in", input{http.MethodPut, "/api/admin/events/1/registrations/1/check-in"},
+			want{`{"registration_id":1,"checked_in_at":"2026-12-18 10:00:00"}`}),
+	).Run(func(t *testing.T, in input, want want) {
+		w := serve(testMux(seededDB(t), query, command), in.method, in.path, "admin")
+		if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusOK || got != want.body {
+			t.Fatalf("response = %d %s; want %s", w.Code, got, want.body)
 		}
 	})
 }

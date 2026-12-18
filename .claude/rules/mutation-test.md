@@ -61,7 +61,7 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 | `internal/auth` | `Authenticated` | 利用者 ID の空の判定 `== ""` を `<= ""` に（conditional_binary） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
 | `internal/profile` | `Store.Name` | `len(user.PublicMetadata) > 0` の `>` → `!=` | 長さは負にならないので同じ結果 |
 | `internal/profile` | `Store.Name` | `metadata == nil` の分岐の削除・`metadata = map[string]any{}` の削除 | nil の map から読むと空を返すので、名前は同じく空になる |
-| `internal/profile` | `Store.Name` | `name != ""` → `name > ""`、`name == ""` → `<`・`<=` | 文字列で `< ""` は成り立たないので同じ結果 |
+| `internal/profile` | `Store.Name` | `name != ""` → `name > ""`、`name == ""` → `name <= ""` | 文字列で `< ""` は成り立たないので同じ結果 |
 | `internal/profile` | `Store.Name`・`Store.Save` | `json.Marshal(map[string]string…)` の `err != nil` の分岐（条件の置き換え・削除・`return err` → `return nil`・`""` の置き換え） | 文字列の map の Marshal は失敗しないので到達しない |
 | `internal/profile` | `Handler.Save` | 入力の `json:"name"` タグの削除 | タグが無くても大文字小文字を区別せずフィールド名で一致するので、同じ入力を受ける |
 | `internal/profile` | `Handler.Save` | `name == ""` → `name <= ""` | 文字列で `< ""` は成り立たないので同じ結果 |
@@ -84,3 +84,17 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 | `internal/event` | `SQLQuery.read` | `rows.Close` の defer を外す（3 件） | 読み終えた rows は `Next` が閉じるので、結果が変わらない |
 | `internal/event` | `SQLQuery.read` | `Scan`・`rows.Err` のエラーの判定を false・ブロックを空に（4 件） | 列の型がスキーマで決まっており、テストの SQLite では読み取りの途中で失敗しない |
 | `internal/event` | `SQLQuery.read` | 前の行と同じイベントかの判定 `!=` を `<` に・件数 `== 0` を `<= 0` に（conditional_binary、2 件） | 行は `ORDER BY e.id` で id の昇順に来るので `!=` と `<` は同じ。`len` は負にならない |
+| `internal/checkin` | `ParseKey`・`validVersion`・`Handler.Attendees`・`Handler.CheckIn` | 空文字との比較 `== ""` → `<= ""`、`!= ""` → `> ""` | 文字列で `< ""` は成り立たないので同じ結果 |
+| `internal/checkin` | 全体 | `fmt.Errorf` の書式（`"…: %w"`）を `""` に | 包む文は記録のためだけで、呼び手は番兵の誤りか否かで分ける。番兵でない誤りはどれもハンドラで `database_error` になる。`QR check-in tokens unavailable` の記録の文も同じ |
+| `internal/checkin` | `newToken`・`SQLTokens.Issue`・`currentToken` | `rand.Read` の誤りの分岐（条件の置き換え・削除・`return err` → `return nil`・`""` の置き換え） | `crypto/rand` の Read は失敗しないので到達しない |
+| `internal/checkin` | `currentToken` | 誤りを返す所の `return …, false, err` の `false` → `true` | 呼び手は誤りがあれば `settled` を見ずに返すので同じ結果 |
+| `internal/checkin` | `currentToken` | 置き換えた行数の `changed != 1` → `<`・`<=`・`!= 2`、置き換えに負けたときの `""` の置き換え、置き換えたときの `true` → `false` | どれも置き換えのあとの読み直しに回るだけで、読み直すと同じトークンを返す。行数は主キーなので 0 か 1 |
+| `internal/checkin` | `currentToken` | 行の読み込みの誤りの分岐（条件の置き換え・削除・`""` の置き換え） | 書き込みは通って読み込みだけが失敗する状態を作れない。分岐を外しても、版が空のまま置き換えに回り、置き換えられず誤りで終わる（重ねた検査） |
+| `internal/checkin` | `SQLTokens.Issue` | 申し込みが無い（`sql.ErrNoRows`）・有効でない（`!active`）の分岐の削除 | トークンの書き込みと読み込みが同じ条件（利用者・`status = 'active'`）で絞るので、行が無く `ErrNotFound` になる（重ねた検査） |
+| `internal/checkin` | `recordKey` | 版の記録の書き込みの誤りの分岐（条件の置き換え・削除） | 書き込みに失敗すると、続く読み込みが行を見つけられず誤りになる（重ねた検査） |
+| `internal/checkin` | `SQLTokens.Resolve` | トークンの形が違うときの `if !ok` の中を空に | 形の違うトークンのハッシュは保存したどのハッシュにも当たらず、同じく `ErrTokenNotFound` になる（重ねた検査） |
+| `internal/checkin` | `SQLQuery.Attendees` | 件数・総数の問い合わせの誤りの分岐（条件の置き換え・削除） | 同じ表を読むので、1 つ目の問い合わせだけを失敗させられない。分岐を外しても、続く問い合わせが同じく失敗する（重ねた検査） |
+| `internal/checkin` | `SQLQuery.Attendees` | `rows.Close` の `defer` の削除、行の Scan の誤りの分岐 | `Close` を外しても結果は変わらない。読む列は NOT NULL か COALESCE・NULL を許す型で、Scan は失敗しない |
+| `internal/checkin` | `SQLTokens.DeleteRetired`・`currentToken` | `RowsAffected` の誤りの分岐（条件の置き換え・削除・`""` の置き換え） | SQLite の `RowsAffected` は失敗しないので到達しない |
+| `internal/checkin` | `pathID`・`pathIDs` | 失敗のときに返す ID の `0` → `1` | 失敗のときは呼び手が ID を使わずに返す |
+| `internal/checkin` | `Handler.CheckIn`・`TokenHandler.Resolve` | 入力の `json:"method"`・`json:"token"` タグの削除 | タグが無くても大文字小文字を区別せずフィールド名で一致するので、同じ入力を受ける |

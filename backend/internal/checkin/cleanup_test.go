@@ -146,3 +146,26 @@ func TestDeleteRetiredWithoutAUsableKey(t *testing.T) {
 		}
 	})
 }
+
+// TestDeleteRetiredFailures は、k2 の保持の期間が過ぎたあと setup でデータベースを壊し、古い行を消さずに失敗を返すことを確かめる。
+func TestDeleteRetiredFailures(t *testing.T) {
+	type input struct{ setup string }
+	type want struct{}
+	testx.NewTable[input, want](t,
+		testx.NewCase("the activation time cannot be read", input{`UPDATE check_in_key_versions SET activated_at = 'broken' WHERE version = 'k2'`}, want{}),
+		testx.NewCase("looking upcoming events up fails", input{`ALTER TABLE events RENAME TO events_gone`}, want{}),
+		testx.NewCase("deleting the rows fails", input{`CREATE TRIGGER fail BEFORE DELETE ON check_in_tokens BEGIN SELECT RAISE(ABORT, 'delete fails'); END`}, want{}),
+	).Run(func(t *testing.T, in input, _ want) {
+		db := cleanupDB(t)
+		ageCurrentVersion(t, db, testKey("k2"), "-30 days")
+		if _, err := db.Exec(in.setup); err != nil {
+			t.Fatal(err)
+		}
+		if cleanup, err := (checkin.SQLTokens{DB: db}).DeleteRetired(context.Background(), testKey("k2")); err == nil || cleanup != (checkin.Cleanup{}) {
+			t.Fatalf("DeleteRetired() = %+v, %v; want an error", cleanup, err)
+		}
+		if versions := storedVersions(t, db); !slices.Equal(versions, []string{"k0", "k1"}) {
+			t.Fatalf("remaining versions = %v; want k0 and k1", versions)
+		}
+	})
+}
