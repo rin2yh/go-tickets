@@ -18,7 +18,6 @@ const cancelRegistration: ApiCall[] = [
   { method: "POST", path: /^\/api\/registrations\/cancel$/ },
   { method: "GET", path: /^\/api\/registrations$/ },
 ];
-const loadRegistrations: ApiCall[] = [{ method: "GET", path: /^\/api\/registrations$/ }];
 
 test("participant uses tickets across authenticated page transitions", async ({ page }) => {
   test.setTimeout(60_000);
@@ -79,7 +78,8 @@ test("participant uses tickets across authenticated page transitions", async ({ 
     await expect(eventDetail.cancelButton(ticketName)).toBeEnabled();
     await expect(eventDetail.registerButton(ticketName)).toHaveCount(0);
 
-    await afterApiResponses(page, loadRegistrations, () => myTickets.goto());
+    // 自分のチケットの画面は、取得済みの申込をキャッシュから出すことがあり、API を呼ぶとは限らない。
+    await myTickets.goto();
     await expectSignedIn(page);
     await expect(myTickets.registration(eventName, ticketName, "active")).toBeVisible();
     await afterApiResponses(page, cancelRegistration, () =>
