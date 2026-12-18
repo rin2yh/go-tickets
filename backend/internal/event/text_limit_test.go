@@ -23,9 +23,11 @@ func TestEventTextLengthLimits(t *testing.T) {
 	cases := []testx.Case[input, want]{
 		testx.NewCase("description at limit", input{"description", mixedText(10000)}, want{}),
 		testx.NewCase("description over limit", input{"description", mixedText(10001)}, want{"invalid_description"}),
+		testx.NewCase("short venue name", input{"venue_name", mixedText(1)}, want{}),
 		testx.NewCase("venue name at limit", input{"venue_name", mixedText(200)}, want{}),
 		testx.NewCase("venue name over limit", input{"venue_name", mixedText(201)}, want{"invalid_venue_name"}),
 		testx.NewCase("venue name spaces are counted", input{"venue_name", mixedText(199) + "  "}, want{"invalid_venue_name"}),
+		testx.NewCase("short venue address", input{"venue_address", mixedText(1)}, want{}),
 		testx.NewCase("venue address at limit", input{"venue_address", mixedText(200)}, want{}),
 		testx.NewCase("venue address over limit", input{"venue_address", mixedText(201)}, want{"invalid_venue_address"}),
 	}
