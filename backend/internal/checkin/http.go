@@ -15,13 +15,12 @@ import (
 const maxSearchLength = 100
 
 type Handler struct {
-	queries             Query
-	commands            Command
-	authenticatedUserID func(*http.Request) string
+	queries  Query
+	commands Command
 }
 
-func NewHandler(queries Query, commands Command, authenticatedUserID func(*http.Request) string) *Handler {
-	return &Handler{queries: queries, commands: commands, authenticatedUserID: authenticatedUserID}
+func NewHandler(queries Query, commands Command) *Handler {
+	return &Handler{queries: queries, commands: commands}
 }
 
 func (h *Handler) Attendees(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +71,7 @@ func (h *Handler) CheckIn(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid_method")
 		return
 	}
-	result, err := h.commands.CheckIn(r.Context(), eventID, registrationID, h.authenticatedUserID(r), method)
+	result, err := h.commands.CheckIn(r.Context(), eventID, registrationID, httpx.UserID(r), method)
 	if err != nil {
 		writeCommandError(w, err)
 		return

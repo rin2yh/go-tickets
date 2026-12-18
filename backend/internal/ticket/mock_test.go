@@ -9,14 +9,15 @@ import (
 )
 
 type fakeStore struct {
-	registerErr, cancelErr, statusErr, adminErr, adminRegistrationsErr error
-	registrationsErr, createTicketTypeErr, updateTicketTypeErr         error
-	deleteTicketTypeErr, deleteEventErr                                error
-	admin                                                              bool
-	registeredUser, cancelledUser, adminUser                           string
-	statusID, registrationsEventID                                     int64
-	registrationsStatus, registrationsTicket                           string
-	registrationsPage                                                  int
+	registerErr, cancelErr, statusErr, adminRegistrationsErr   error
+	registrationsErr, createTicketTypeErr, updateTicketTypeErr error
+	deleteTicketTypeErr, deleteEventErr                        error
+	// admin と adminLookupFails は testAdminMux が本物の SQLite に移す（管理者の判定は auth.AdminOnly が DB で行う）。
+	admin, adminLookupFails                  bool
+	registeredUser, cancelledUser            string
+	statusID, registrationsEventID           int64
+	registrationsStatus, registrationsTicket string
+	registrationsPage                        int
 }
 
 type fakeParticipantProfile struct {
@@ -37,10 +38,6 @@ func (f *fakeStore) Cancel(_ context.Context, _ int64, user string) error {
 func (f *fakeStore) Status(_ context.Context, id int64) (ticket.Status, error) {
 	f.statusID = id
 	return ticket.Status{TicketTypeID: id, Capacity: 1, Reserved: 1}, f.statusErr
-}
-func (f *fakeStore) IsAdmin(_ context.Context, user string) (bool, error) {
-	f.adminUser = user
-	return f.admin, f.adminErr
 }
 func (f *fakeStore) Events(context.Context) ([]event.Event, error) {
 	return []event.Event{{ID: 1, Name: "event", TicketTypes: []event.TicketType{{ID: 1, Name: "ticket", Capacity: 1}}}}, nil
