@@ -11,12 +11,20 @@ import {
   CardHeader,
   CardTitle,
 } from "@go-tickets/ui/components/card";
+import { FieldError } from "@go-tickets/ui/components/field";
 import { Input } from "@go-tickets/ui/components/input";
 import { Label } from "@go-tickets/ui/components/label";
 import { NativeSelect, NativeSelectOption } from "@go-tickets/ui/components/native-select";
 import { Textarea } from "@go-tickets/ui/components/textarea";
 import { toUTC } from "../../../shared/lib/datetime";
-import { createEvent } from "../../../entities/event";
+import {
+  createEvent,
+  EVENT_NAME_MAX_LENGTH,
+  EventInputError,
+  validateEventInput,
+  type EventFieldErrors,
+  type EventInput,
+} from "../../../entities/event";
 interface EventForm {
   name: string;
   description: string;
@@ -28,7 +36,7 @@ interface EventForm {
 }
 
 export function Events() {
-  const { form, update, error, busy, create } = useEventCreation();
+  const { form, update, fieldErrors, formError, busy, create } = useEventCreation();
 
   return (
     <main className="mx-auto w-full max-w-[1120px] px-4 py-8 sm:px-6">
@@ -50,44 +58,61 @@ export function Events() {
           </CardDescription>
         </CardHeader>
         <CardContent className="px-4 pb-6 sm:px-6">
-          <form onSubmit={create} className="mx-auto grid w-full max-w-[720px] gap-5">
+          {formError && (
+            <Alert className="mx-auto mb-5 w-full max-w-[720px]" variant="destructive">
+              {formError}
+            </Alert>
+          )}
+          <form onSubmit={create} noValidate className="mx-auto grid w-full max-w-[720px] gap-5">
             <div className="grid gap-2">
               <Label htmlFor="event-name">イベント名</Label>
               <Input
                 id="event-name"
+                aria-invalid={Boolean(fieldErrors.name)}
+                aria-describedby="event-name-error"
                 value={form.name}
                 onChange={(e) => update("name", e.target.value)}
-                maxLength={200}
+                maxLength={EVENT_NAME_MAX_LENGTH}
                 placeholder="例: 春のカンファレンス"
               />
+              <FieldError id="event-name-error">{fieldErrors.name}</FieldError>
             </div>
             <div className="grid gap-2">
               <Label htmlFor="event-description">イベント説明（Markdown）</Label>
               <Textarea
                 id="event-description"
+                aria-invalid={Boolean(fieldErrors.description)}
+                aria-describedby="event-description-error"
                 value={form.description}
                 rows={8}
                 onChange={(e) => update("description", e.target.value)}
               />
+              <FieldError id="event-description-error">{fieldErrors.description}</FieldError>
             </div>
             <div className="grid gap-5 md:grid-cols-2">
               <div className="grid gap-2">
                 <Label htmlFor="event-starts-at">開催開始日時（JST）</Label>
                 <Input
                   id="event-starts-at"
+                  aria-invalid={Boolean(fieldErrors.startsAt)}
+                  aria-describedby="event-starts-at-error"
                   type="datetime-local"
                   value={form.startsAt}
                   onChange={(e) => update("startsAt", e.target.value)}
                 />
+                <FieldError id="event-starts-at-error">{fieldErrors.startsAt}</FieldError>
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="event-ends-at">開催終了日時（JST）</Label>
                 <Input
                   id="event-ends-at"
+                  aria-invalid={Boolean(fieldErrors.endsAt)}
+                  aria-describedby="event-ends-at-error"
                   type="datetime-local"
                   value={form.endsAt}
                   onChange={(e) => update("endsAt", e.target.value)}
                 />
+                <FieldError id="event-ends-at-error">{fieldErrors.endsAt}</FieldError>
               </div>
             </div>
             <div className="grid gap-2">
@@ -110,6 +135,8 @@ export function Events() {
               <Label htmlFor="event-publication-status">公開状態</Label>
               <NativeSelect
                 id="event-publication-status"
+                aria-invalid={Boolean(fieldErrors.publicationStatus)}
+                aria-describedby="event-publication-status-error"
                 value={form.publicationStatus}
                 onChange={(e) =>
                   update(
@@ -121,6 +148,9 @@ export function Events() {
                 <NativeSelectOption value="draft">下書き</NativeSelectOption>
                 <NativeSelectOption value="published">公開</NativeSelectOption>
               </NativeSelect>
+              <FieldError id="event-publication-status-error">
+                {fieldErrors.publicationStatus}
+              </FieldError>
             </div>
             <div className="pt-1">
               <Button disabled={busy}>{busy ? "作成中…" : "イベントを作成"}</Button>
@@ -128,11 +158,6 @@ export function Events() {
           </form>
         </CardContent>
       </Card>
-      {error && (
-        <Alert className="mx-auto mt-4 w-full max-w-[800px]" variant="destructive">
-          {error}
-        </Alert>
-      )}
     </main>
   );
 }
@@ -149,15 +174,16 @@ function useEventCreation() {
     venueAddress: "",
     publicationStatus: "draft",
   });
-  const update = <K extends keyof EventForm>(key: K, value: EventForm[K]) =>
-    setForm((current) => ({ ...current, [key]: value }));
-  const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<EventFieldErrors>({});
+  const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
+  const update = <K extends keyof EventForm>(key: K, value: EventForm[K]) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    setFieldErrors((current) => ({ ...current, [key]: undefined }));
+  };
   async function create(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    setBusy(true);
-    setError("");
-    const created = await createEvent(getToken, {
+    const input: EventInput = {
       name: form.name,
       description: form.description,
       starts_at: toUTC(form.startsAt),
@@ -165,9 +191,19 @@ function useEventCreation() {
       venue_name: form.venueName || null,
       venue_address: form.venueAddress || null,
       publication_status: form.publicationStatus,
-    });
+    };
+    const errors = validateEventInput(input);
+    setFieldErrors(errors);
+    setFormError("");
+    if (Object.keys(errors).length > 0) return;
+    setBusy(true);
+    const created = await createEvent(getToken, input);
     if (Result.isFailure(created)) {
-      setError(created.error.message);
+      if (created.error instanceof EventInputError)
+        setFieldErrors(
+          Object.fromEntries(created.error.fields.map((field) => [field, created.error.message])),
+        );
+      else setFormError(created.error.message);
       setBusy(false);
       return;
     }
@@ -180,8 +216,8 @@ function useEventCreation() {
         }),
       catch: (cause) => (cause instanceof Error ? cause : new Error("画面を開けません", { cause })),
     });
-    if (Result.isFailure(navigation)) setError(navigation.error.message);
+    if (Result.isFailure(navigation)) setFormError(navigation.error.message);
     setBusy(false);
   }
-  return { form, update, error, busy, create };
+  return { form, update, fieldErrors, formError, busy, create };
 }

@@ -29,12 +29,7 @@ Admin APIはAdmin Workerのoriginでのみ提供し、API middlewareがClerk認�
 
 ## QR 受付
 
-QR 受付トークンの鍵束は Public Worker の Secret `CHECK_IN_TOKEN_KEYS` に登録する。未登録や書式誤りの間、トークン発行 API は 503 を返す。書式と入れ替え手順は [backend/AGENTS.md](../backend/AGENTS.md) を参照。
-
-```sh
-# 入力: <版>:<openssl rand -base64 32 の値>
-mise exec -- wrangler secret put CHECK_IN_TOKEN_KEYS --config wrangler.public.jsonc
-```
+QR 受付トークンの鍵は Public Worker の Secret `CHECK_IN_TOKEN_KEY` に `<版>:<openssl rand -base64 32 の値>` の1つだけを登録する（`mise exec -- wrangler secret put CHECK_IN_TOKEN_KEY --config wrangler.public.jsonc`）。未登録や書式誤りの間、トークン発行 API は 503 を返す。入れ替え手順は [backend/AGENTS.md](../backend/AGENTS.md) を参照。
 
 ## 運用上の制約
 

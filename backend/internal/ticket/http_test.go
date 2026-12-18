@@ -529,3 +529,19 @@ func testAdminMux(store *fakeStore) *http.ServeMux {
 func testAuthenticatedUserID(r *http.Request) string {
 	return r.Header.Get("X-Test-Authenticated-User")
 }
+
+// TestRegistrationsHandlerSendsCheckedInAt keeps checked_in_at in every item, as null
+// before check-in, so the client can tell "not checked in" from a missing field.
+func TestRegistrationsHandlerSendsCheckedInAt(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/api/registrations", nil)
+	r.Header.Set("X-Test-Authenticated-User", "user_Authenticated")
+	w := httptest.NewRecorder()
+	testPublicMux(&fakeStore{}).ServeHTTP(w, r)
+	var items []map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &items); err != nil || len(items) != 1 {
+		t.Fatalf("response = %d %s, %v", w.Code, w.Body.String(), err)
+	}
+	if value, ok := items[0]["checked_in_at"]; !ok || value != nil {
+		t.Fatalf("checked_in_at = %v (present %v); want null", value, ok)
+	}
+}

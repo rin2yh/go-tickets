@@ -2,7 +2,7 @@
 go = "1.27.5"
 golangci-lint = "2.16.0"
 node = "26.15.1"
-pnpm = "11.5.1"
+pnpm = "11.29.1"
 "npm:wrangler" = "4.176.0"
 
 [task_config]
@@ -54,11 +54,11 @@ if [ ! -f .dev.vars ]; then
   cp .dev.vars.example .dev.vars
   printf "Created .dev.vars; set CLERK_SECRET_KEY before starting Workers.\\n"
 fi
-if ! grep -qE '^CHECK_IN_TOKEN_KEYS=[^<]+$' .dev.vars; then
-  grep -v '^CHECK_IN_TOKEN_KEYS=' .dev.vars > .dev.vars.tmp || true
-  printf "CHECK_IN_TOKEN_KEYS=klocal:%s\\n" "$(openssl rand -base64 32)" >> .dev.vars.tmp
+if ! grep -qE '^CHECK_IN_TOKEN_KEY=[^<,]+$' .dev.vars; then
+  grep -vE '^CHECK_IN_TOKEN_KEYS?=' .dev.vars > .dev.vars.tmp || true
+  printf "CHECK_IN_TOKEN_KEY=klocal:%s\\n" "$(openssl rand -base64 32)" >> .dev.vars.tmp
   mv .dev.vars.tmp .dev.vars
-  printf "Generated CHECK_IN_TOKEN_KEYS in .dev.vars.\\n"
+  printf "Generated CHECK_IN_TOKEN_KEY in .dev.vars.\\n"
 fi
 mise run install-frontend
 '''

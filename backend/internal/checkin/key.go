@@ -1,7 +1,6 @@
 package checkin
 
 import (
-	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -19,45 +18,50 @@ const (
 	TokenPrefix = "GTCI1:"
 )
 
-// Key is one entry of the key ring. Version is stored with each token row so the
-// token can be re-derived, and Secret never leaves the Worker.
+// Key is the current QR check-in key. Version is stored with each token row and
+// in check_in_key_versions; Secret never leaves the Worker.
 type Key struct {
 	Version string
 	Secret  []byte
 }
 
-// KeyRing lists the keys in priority order: the first key issues new tokens and the
-// rest only name versions that are being replaced.
-type KeyRing []Key
+// ParseKey reads one "version:base64key" value. Errors describe the shape of the
+// mistake only, so the key material never reaches logs.
+func ParseKey(raw string) (*Key, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, errors.New("check-in token key is empty; want version:base64key")
+	}
+	if strings.Contains(raw, ",") {
+		return nil, errors.New("check-in token key has a comma: the comma-separated key ring is no longer supported; set only the current version:base64key")
+	}
+	version, encoded, ok := strings.Cut(raw, ":")
+	switch {
+	case !ok:
+		return nil, errors.New("check-in token key has no version; want version:base64key")
+	case strings.Contains(version, "="):
+		return nil, errors.New("check-in token key includes a variable name (NAME=); set only version:base64key as the value")
+	case !validVersion(version):
+		return nil, errors.New("check-in token key version must be 1-32 characters of A-Z, a-z, 0-9, '-' or '_'")
+	case strings.ContainsAny(encoded, "<>"):
+		return nil, errors.New("check-in token key is still a <placeholder>; replace it with the output of openssl rand -base64 32")
+	}
+	secret, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, errors.New("check-in token key is not base64")
+	}
+	if len(secret) < minKeyLength {
+		return nil, fmt.Errorf("check-in token key is shorter than %d bytes", minKeyLength)
+	}
+	return &Key{Version: version, Secret: secret}, nil
+}
 
-// ParseKeyRing reads "version:base64key" entries separated by commas, the current key
-// first. Errors name the entry position only, so the key material never reaches logs.
-func ParseKeyRing(raw string) (KeyRing, error) {
-	if strings.TrimSpace(raw) == "" {
-		return nil, errors.New("check-in token key ring is empty")
-	}
-	entries := strings.Split(raw, ",")
-	keys := make(KeyRing, 0, len(entries))
-	for i, entry := range entries {
-		version, encoded, ok := strings.Cut(strings.TrimSpace(entry), ":")
-		if !ok || !validVersion(version) {
-			return nil, fmt.Errorf("check-in token key %d: want version:base64key", i+1)
-		}
-		secret, err := base64.StdEncoding.DecodeString(encoded)
-		if err != nil {
-			return nil, fmt.Errorf("check-in token key %d: key is not base64", i+1)
-		}
-		if len(secret) < minKeyLength {
-			return nil, fmt.Errorf("check-in token key %d: key is shorter than %d bytes", i+1, minKeyLength)
-		}
-		for _, key := range keys {
-			if key.Version == version || bytes.Equal(key.Secret, secret) {
-				return nil, fmt.Errorf("check-in token key %d: duplicate version or key", i+1)
-			}
-		}
-		keys = append(keys, Key{Version: version, Secret: secret})
-	}
-	return keys, nil
+// fingerprint identifies the key material recorded for a version without revealing
+// it: the first 8 bytes of HMAC-SHA256(secret, "fingerprint"), hex encoded.
+func (k Key) fingerprint() string {
+	mac := hmac.New(sha256.New, k.Secret)
+	mac.Write([]byte("fingerprint"))
+	return hex.EncodeToString(mac.Sum(nil)[:8])
 }
 
 func validVersion(version string) bool {

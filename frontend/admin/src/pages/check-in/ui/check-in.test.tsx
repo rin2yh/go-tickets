@@ -40,10 +40,11 @@ describe("チェックイン", () => {
     stubApi(() => Response.json(attendees(null)));
 
     const router = await renderEventPage("/check-in");
-    await screen.findByRole("option", { name: "Go Conference" });
-    fireEvent.change(screen.getByRole("combobox", { name: "イベント" }), {
-      target: { value: "42" },
-    });
+    // 選択肢はイベント欄の中だけを探す。ページ全体を role で探すと 1 回の照会が重く、
+    // 高負荷のときに findBy の待ち時間を使い切る。
+    const select = screen.getByRole("combobox", { name: "イベント" });
+    await within(select).findByRole("option", { name: "Go Conference" });
+    fireEvent.change(select, { target: { value: "42" } });
 
     expect(await screen.findByText("受付済み 0 / 2名")).toBeTruthy();
     expect(router.state.location.search).toEqual({ event: "42" });
