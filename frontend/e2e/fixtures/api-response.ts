@@ -1,9 +1,42 @@
-import type { Page } from "@playwright/test";
+import type { Page, Response } from "@playwright/test";
 
 /** 待つ API の呼び出し。path は URL のパス部分に対する正規表現。 */
 export interface ApiCall {
   method: "GET" | "POST" | "PUT" | "DELETE";
   path: RegExp;
+}
+
+/**
+ * 1 つの応答を待つ上限。
+ *
+ * 高負荷（load 110〜220）の試行で測った API の応答は最長でおよそ 7 秒（GET /api/registrations の 6.9 秒、
+ * Admin の照会の 5.4 秒など）。その 3 倍弱の 20 秒あれば正しく待てているときに切れることはなく、
+ * テスト全体の timeout（60〜90 秒）より十分に短いので、応答が来ないときはどの呼び出しかを示して早く落ちる。
+ */
+const responseTimeoutMs = 20_000;
+
+interface Waited {
+  response?: Response;
+  error?: Error;
+}
+
+// 待ち受けは操作の前に始めるが、結果を受け取るのは操作のあと。それまでに失敗しても未処理の reject にならないよう、
+// 失敗も値として受け取る。
+async function waitForCall(page: Page, { method, path }: ApiCall): Promise<Waited> {
+  const startedAt = Date.now();
+  try {
+    const response = await page.waitForResponse(
+      (candidate) =>
+        candidate.request().method() === method && path.test(new URL(candidate.url()).pathname),
+      { timeout: responseTimeoutMs },
+    );
+    return { response };
+  } catch (cause) {
+    const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+    return {
+      error: new Error(`${method} ${path} の応答が ${seconds} 秒待っても来なかった`, { cause }),
+    };
+  }
 }
 
 /**
@@ -14,12 +47,9 @@ export interface ApiCall {
  * 速い応答も取り逃さない。
  */
 export async function afterApiResponses(page: Page, calls: ApiCall[], action: () => Promise<void>) {
-  const responses = calls.map(({ method, path }) =>
-    page.waitForResponse(
-      (response) =>
-        response.request().method() === method && path.test(new URL(response.url()).pathname),
-    ),
-  );
+  const waits = calls.map((call) => waitForCall(page, call));
   await action();
-  await Promise.all(responses);
+  for (const { error } of await Promise.all(waits)) {
+    if (error) throw error;
+  }
 }
