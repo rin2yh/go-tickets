@@ -15,7 +15,7 @@ on:
 
 jobs:
   frontend:
-    name: Audit frontend dependencies
+    name: Scheduled audit frontend
     runs-on: &ubuntu ubuntu-26.04
     permissions:
       contents: read
@@ -34,7 +34,7 @@ jobs:
         working-directory: frontend
 
   backend:
-    name: Audit Go dependencies
+    name: Scheduled audit Go
     runs-on: *ubuntu
     permissions:
       contents: read
