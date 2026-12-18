@@ -15,11 +15,12 @@ afterEach(() => {
 
 function renderList() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <MyRegistrations />
     </QueryClientProvider>,
   );
+  return { ...view, queryClient };
 }
 
 describe("自分の申込一覧", () => {
@@ -157,12 +158,12 @@ describe("受付用QR", () => {
 
   it("キャンセルすると行のQRが消え、表示ボタンもなくなる", async () => {
     let cancelled = false;
-    stubApi({
+    const checkInRequests = stubApi({
       registrations: () => [{ ticket_type_id: 7, status: cancelled ? "cancelled" : "active" }],
       checkIn: () => Response.json({ token: "tok-abc" }),
     });
 
-    renderList();
+    const { queryClient } = renderList();
     fireEvent.click(
       await screen.findByRole("button", { name: "Event / Ticket 7の受付用QRを表示" }),
     );
@@ -175,6 +176,8 @@ describe("受付用QR", () => {
     expect(screen.queryByRole("img")).toBeNull();
     expect(screen.queryByText("tok-abc")).toBeNull();
     expect(screen.queryByRole("button", { name: /受付用QR/ })).toBeNull();
+    expect(queryClient.getQueryData(["check-in-token", "user_1", 7])).toBeUndefined();
+    expect(checkInRequests).toEqual([7]);
   });
 
   it.each([
