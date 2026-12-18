@@ -88,7 +88,12 @@ jobs:
       - name: Check generated Go files are up to date
         run: |
           go generate ./...
-          git diff --exit-code
+          # 書き換わった生成物だけでなく、commit し忘れた新しい生成物も見つける。
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --porcelain
+            git diff
+            exit 1
+          fi
         working-directory: backend
       - name: Run tests with coverage
         run: go test ./... -coverpkg=./... -coverprofile=coverage.out
