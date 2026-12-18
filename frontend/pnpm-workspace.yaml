@@ -23,23 +23,21 @@ catalog:
   vite: 8.4.2
   vitest: 5.1.2
   "@vitest/coverage-v8": 5.1.2
+  dependency-cruiser: 18.9.1
 
 allowBuilds:
   esbuild: true
   browser-tabs-lock: false
   core-js: false
   sharp: false
-  unrs-resolver: true
+
+packageExtensions:
+  # dependency-cruiser reads TypeScript sources with its own TypeScript; it does not support Admin's TypeScript 7.0.
+  # Remove when Admin moves to a TypeScript that dependency-cruiser supports (>=7.1).
+  dependency-cruiser:
+    dependencies:
+      typescript: 6.0.3
 
 overrides:
-  # Remove when ESLint requires the fixes for GHSA-ghv9-86vm-4v8m and GHSA-w3gc-668g-rf8f.
-  cross-spawn: 7.1.2
-  # Remove after eslint-plugin-boundaries 7.2.1 meets minimumReleaseAge and is adopted.
-  handlebars: 4.7.10
   # Remove when svgo depends on css-what >=8.1.0 (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff).
   css-what: 8.1.0
-
-# `eslint-plugin-boundaries` consumes only repository-defined patterns; braces has no patched release.
-auditConfig:
-  ignoreGhsas:
-    - GHSA-vfj7-8cjw-p6xm
