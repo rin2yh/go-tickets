@@ -76,11 +76,13 @@ describe("イベント詳細", () => {
 
     render(<PublicEventDetail />);
 
-    const title = await screen.findByRole("heading", { level: 1, name: "Go Conference" });
+    // このテストは並び順を確かめるもので、要素は軽い照会（タグと文字）で探す。ページ全体を role で探すと
+    // 1 回の照会が重く（高負荷で 400ms ほど）、ファイルの最初のテストでは 5 秒の時間切れになることがある。
+    const title = await screen.findByText("Go Conference", { selector: "h1" });
     const schedule = screen.getByText("2026年11月1日(日) 10:00〜12:00");
     const venue = screen.getByText("Hall A");
-    const tickets = screen.getByRole("heading", { name: "チケット" });
-    const description = screen.getByRole("heading", { name: "イベント説明" });
+    const tickets = screen.getByText("チケット", { selector: "h2" });
+    const description = screen.getByText("イベント説明", { selector: "h2" });
     const order = [title, schedule, venue, tickets, description];
     for (let i = 1; i < order.length; i++) {
       expect(
@@ -88,7 +90,7 @@ describe("イベント詳細", () => {
       ).toBeTruthy();
     }
     expect(
-      screen.getByRole("link", { name: "Google マップで見る" }).getAttribute("href"),
+      screen.getByText("Google マップで見る", { selector: "a" }).getAttribute("href"),
     ).toContain("Tokyo%20%26%20Japan");
     expect(screen.getAllByText("Hall A")).toHaveLength(1);
   });
