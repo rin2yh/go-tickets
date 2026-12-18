@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import type { BrowserContext, Response, TestInfo } from "@playwright/test";
 
 // 401 の原因を後から追うための記録。トークン本体やシークレットは残さず、検証に使う claim だけを残す。
+// 記録はテストの合否に影響させない。どの段で失敗しても、その記録を諦めて理由を skipped に残し、テストは続ける。
 
 interface TokenClaims {
   sid?: string;
@@ -74,13 +75,19 @@ function secondsUntil(exp: number | undefined, nowMs: number) {
 }
 
 // Service Worker が出した通信はページに結び付かず、frame() が例外を投げるので先に除く。
+// ナビゲーション前の要求などでも frame() は投げうるので、呼び出し側は失敗を受け止める。
 function pageOf(response: Response) {
   if (response.request().serviceWorker()) return undefined;
   const url = new URL(response.frame().page().url());
   return `${url.origin}${url.pathname}`;
 }
 
-async function describeUnauthorized(response: Response): Promise<UnauthorizedResponse> {
+type Attempt = <T>(what: string, task: () => T | Promise<T>) => Promise<T | undefined>;
+
+async function describeUnauthorized(
+  response: Response,
+  attempt: Attempt,
+): Promise<UnauthorizedResponse> {
   const request = response.request();
   const authorization = (await request.headerValue("authorization")) ?? "";
   const token = authorization.replace(/^Bearer\s*/i, "");
@@ -88,7 +95,7 @@ async function describeUnauthorized(response: Response): Promise<UnauthorizedRes
   const body = await readJson<{ error?: string }>(response);
   return {
     at: new Date().toISOString(),
-    page: pageOf(response),
+    page: await attempt("401 page", () => pageOf(response)),
     method: request.method(),
     path: new URL(response.url()).pathname,
     status: response.status(),
@@ -117,9 +124,9 @@ function findJwts(
   });
 }
 
-async function describeIssuedTokens(response: Response): Promise<IssuedToken[]> {
+async function describeIssuedTokens(response: Response, attempt: Attempt): Promise<IssuedToken[]> {
   const at = new Date().toISOString();
-  const page = pageOf(response);
+  const page = await attempt("token page", () => pageOf(response));
   const body = await readJson<JsonValue>(response);
   return findJwts(body).map(({ location, jwt }) => ({
     at,
@@ -141,13 +148,27 @@ export async function recordAuthDiagnostics(
   testInfo: TestInfo,
   run: () => Promise<void>,
 ) {
-  const unauthorized: Promise<UnauthorizedResponse>[] = [];
-  const issuedTokens: Promise<IssuedToken[]>[] = [];
+  const skipped: string[] = [];
+  // 記録とテストの境界。同期の throw も reject も受け止め、諦めた理由を残して undefined を返す。返す Promise は
+  // reject しないので、後で Promise.all するまでの間に未処理の reject として扱われることもない。
+  const attempt: Attempt = async (what, task) => {
+    try {
+      return await task();
+    } catch (error) {
+      skipped.push(`${what}: ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    }
+  };
+  const unauthorized: Promise<UnauthorizedResponse | undefined>[] = [];
+  const issuedTokens: Promise<IssuedToken[] | undefined>[] = [];
   const onResponse = (response: Response) => {
-    const { pathname } = new URL(response.url());
-    if (response.status() === 401 && pathname.startsWith("/api/"))
-      unauthorized.push(describeUnauthorized(response));
-    if (pathname.startsWith("/v1/")) issuedTokens.push(describeIssuedTokens(response));
+    void attempt("response", () => {
+      const { pathname } = new URL(response.url());
+      if (response.status() === 401 && pathname.startsWith("/api/"))
+        unauthorized.push(attempt("401", () => describeUnauthorized(response, attempt)));
+      if (pathname.startsWith("/v1/"))
+        issuedTokens.push(attempt("token", () => describeIssuedTokens(response, attempt)));
+    });
   };
   context.on("response", onResponse);
   // use() はテストが失敗しても戻るので、ここで結果を見て記録する。
@@ -158,11 +179,29 @@ export async function recordAuthDiagnostics(
     test: testInfo.titlePath.join(" › "),
     status: testInfo.status,
     recordedAt: new Date().toISOString(),
-    unauthorized: await Promise.all(unauthorized),
-    issuedTokens: (await Promise.all(issuedTokens)).flat().slice(-maxIssuedTokens),
+    unauthorized: (await Promise.all(unauthorized)).filter((entry) => entry !== undefined),
+    issuedTokens: (await Promise.all(issuedTokens))
+      .flatMap((entries) => entries ?? [])
+      .slice(-maxIssuedTokens),
+    skipped,
   };
-  if (testInfo.status === testInfo.expectedStatus && report.unauthorized.length === 0) return;
+  // ファイルを残さないときや書けなかったときも、諦めた記録はテストの報告（annotation）に残す。
+  const annotateSkipped = () => {
+    if (skipped.length > 0)
+      testInfo.annotations.push({
+        type: "auth-diagnostics skipped",
+        description: skipped.join("; "),
+      });
+  };
+  if (testInfo.status === testInfo.expectedStatus && report.unauthorized.length === 0) {
+    annotateSkipped();
+    return;
+  }
   const path = testInfo.outputPath("auth-diagnostics.json");
-  await writeFile(path, JSON.stringify(report, null, 2));
-  await testInfo.attach("auth-diagnostics", { path, contentType: "application/json" });
+  const written = await attempt("write", async () => {
+    await writeFile(path, JSON.stringify(report, null, 2));
+    await testInfo.attach("auth-diagnostics", { path, contentType: "application/json" });
+    return true;
+  });
+  if (!written) annotateSkipped();
 }
