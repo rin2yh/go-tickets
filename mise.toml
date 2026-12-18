@@ -54,6 +54,12 @@ if [ ! -f .dev.vars ]; then
   cp .dev.vars.example .dev.vars
   printf "Created .dev.vars; set CLERK_SECRET_KEY before starting Workers.\\n"
 fi
+if ! grep -qE '^CHECK_IN_TOKEN_KEYS=[^<]+$' .dev.vars; then
+  grep -v '^CHECK_IN_TOKEN_KEYS=' .dev.vars > .dev.vars.tmp || true
+  printf "CHECK_IN_TOKEN_KEYS=klocal:%s\\n" "$(openssl rand -base64 32)" >> .dev.vars.tmp
+  mv .dev.vars.tmp .dev.vars
+  printf "Generated CHECK_IN_TOKEN_KEYS in .dev.vars.\\n"
+fi
 mise run install-frontend
 '''
 

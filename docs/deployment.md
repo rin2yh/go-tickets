@@ -27,6 +27,15 @@ mise exec -- wrangler secret put CLERK_SECRET_KEY --config wrangler.admin.jsonc
 
 Admin APIはAdmin Workerのoriginでのみ提供し、API middlewareがClerk認証後にD1の`administrators`登録を確認する。管理者の追加は`administrators` tableへClerk user IDを登録する。Public WorkerからAdmin WorkerへのService Bindingはない。
 
+## QR 受付
+
+QR 受付トークンの鍵束は Public Worker の Secret `CHECK_IN_TOKEN_KEYS` に登録する。未登録や書式誤りの間、トークン発行 API は 503 を返す。書式と入れ替え手順は [backend/AGENTS.md](../backend/AGENTS.md) を参照。
+
+```sh
+# 入力: <版>:<openssl rand -base64 32 の値>
+mise exec -- wrangler secret put CHECK_IN_TOKEN_KEYS --config wrangler.public.jsonc
+```
+
 ## 運用上の制約
 
 Publicのイベント表示は実行時にD1を読むため、イベント内容の変更にPublicの再ビルドは不要。Adminではイベント名とチケット種別を編集できる。申込一覧とチェックインは画面のみで、現在は準備中。申込一覧・チェックインAPIは未実装。

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rin2yh/go-tickets/internal/auth"
+	"github.com/rin2yh/go-tickets/internal/checkin"
 	"github.com/rin2yh/go-tickets/internal/event"
 	"github.com/rin2yh/go-tickets/internal/profile"
 	"github.com/rin2yh/go-tickets/internal/ticket"
@@ -40,6 +41,13 @@ func main() {
 	handler := ticket.NewHandler(ticket.SQLQuery{DB: db}, ticket.SQLCommand{DB: db}, auth.UserID, profiles)
 	profileHandler := profile.Handler{Store: profiles, UserID: auth.UserID}
 	events := event.NewHandler(event.SQLQuery{DB: db}, event.SQLCommand{DB: db})
+	// An invalid key ring only disables token issuance (503); the message names the
+	// faulty entry, never its key.
+	keys, err := checkin.ParseKeyRing(cloudflare.Getenv("CHECK_IN_TOKEN_KEYS"))
+	if err != nil {
+		log.Printf("QR check-in tokens unavailable: %v", err)
+	}
+	tokens := checkin.NewTokenHandler(checkin.SQLTokens{DB: db}, keys, auth.UserID)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handler.Health)
 	mux.Handle("GET /api/auth/config", handler.AuthConfig(cloudflare.Getenv("CLERK_PUBLISHABLE_KEY")))
@@ -51,5 +59,6 @@ func main() {
 	mux.Handle("PUT /api/profile", protected(http.HandlerFunc(profileHandler.Save)))
 	mux.Handle("POST /api/registrations", protected(http.HandlerFunc(handler.Register)))
 	mux.Handle("POST /api/registrations/cancel", protected(http.HandlerFunc(handler.CancelRegistration)))
+	mux.Handle("POST /api/check-in-token", protected(http.HandlerFunc(tokens.Issue)))
 	workers.Serve(authenticator.Wrap(mux))
 }

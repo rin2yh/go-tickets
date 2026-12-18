@@ -15,6 +15,7 @@
     "@praha/byethrow": "catalog:",
     "@tanstack/react-query": "^5.104.0",
     "@tanstack/react-router": "^1.120.5",
+    "jsqr": "1.4.0",
     "react": "catalog:",
     "react-dom": "catalog:"
   },

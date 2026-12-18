@@ -131,7 +131,7 @@ func (f *fakeQuery) Attendees(_ context.Context, eventID int64, q string, page i
 
 type fakeCommand struct{ err error }
 
-func (f fakeCommand) CheckIn(context.Context, int64, int64, string) (checkin.CheckIn, error) {
+func (f fakeCommand) CheckIn(context.Context, int64, int64, string, string) (checkin.CheckIn, error) {
 	return checkin.CheckIn{}, f.err
 }
 func (f fakeCommand) Undo(context.Context, int64, int64) error { return f.err }
