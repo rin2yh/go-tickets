@@ -461,7 +461,7 @@ func TestAdminEventAndTicketManagementBehavior(t *testing.T) {
 	type want struct{ status int }
 	testx.NewTable[input, want](t,
 		testx.NewCase("create event", input{http.MethodPost, "/api/events", `{"name":" GoConf "}`}, want{http.StatusCreated}),
-		testx.NewCase("draft may omit event name", input{http.MethodPost, "/api/events", `{}`}, want{http.StatusCreated}),
+		testx.NewCase("draft requires event name", input{http.MethodPost, "/api/events", `{}`}, want{http.StatusBadRequest}),
 		testx.NewCase("published event requires details", input{http.MethodPost, "/api/events", `{"publication_status":"published"}`}, want{http.StatusBadRequest}),
 		testx.NewCase("reject equal event datetime boundary", input{http.MethodPost, "/api/events", `{"name":"Event","description":"Details","starts_at":"2027-01-01T00:00:00.000Z","ends_at":"2027-01-01T00:00:00Z","publication_status":"published"}`}, want{http.StatusBadRequest}),
 		testx.NewCase("edit event", input{http.MethodPut, "/api/events/1", `{"name":"GoConf 2027"}`}, want{http.StatusOK}),

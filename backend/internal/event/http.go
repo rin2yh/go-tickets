@@ -152,7 +152,7 @@ type eventBody struct {
 
 func (b eventBody) input() (EventInput, string) {
 	name := strings.TrimSpace(b.Name)
-	if utf8.RuneCountInString(name) > 200 {
+	if name == "" || utf8.RuneCountInString(name) > 200 {
 		return EventInput{}, "invalid_name"
 	}
 	status := b.PublicationStatus
