@@ -316,7 +316,7 @@ importers:
     devDependencies:
       '@clerk/backend':
         specifier: ^3.21.1
-        version: 3.38.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 3.38.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@clerk/testing':
         specifier: ^2.0.0
         version: 2.3.17(@playwright/test@1.66.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -733,8 +733,8 @@ packages:
     resolution: {integrity: sha512-tEj8X2No2A1c9NDnZECxiiJ8TP3vmFlN9tLlLeSaMqVW4tUmVG2R4qpv/eP4zymWxnymYLkLcIYVV0VcWj3RCQ==}
     engines: {node: '>= 20.12.0'}
 
-  '@clerk/backend@3.38.0':
-    resolution: {integrity: sha512-8+eapF94g9n1O+cC2i5bZNQ6lBnfixTpwq5xQzMSfG1jA7g/TyIUJClpzPpWBP9PxEOvIfXmYZ/OvKGPQPURYw==}
+  '@clerk/backend@3.38.1':
+    resolution: {integrity: sha512-cVsS/SZxMX3kWUz8GFgI+G62Gqqj0oR1Yj68L29z+wRZfpv1KdtMAvUVWlh458r9PQrIjFqaMopGkHCmb3/1oA==}
     engines: {node: '>=20.9.0'}
 
   '@clerk/mosaic@0.19.0':
@@ -751,8 +751,8 @@ packages:
       react: ^18.0.0 || ~19.0.3 || ~19.1.4 || ~19.2.3 || ~19.3.0-0
       react-dom: ^18.0.0 || ~19.0.3 || ~19.1.4 || ~19.2.3 || ~19.3.0-0
 
-  '@clerk/shared@4.53.1':
-    resolution: {integrity: sha512-Ygb+rpPdJTSeg3ezGJTD8rOZ4S/xT73L7Nm+GF5I9f5JQRN6XDfGsp/ElVbFFkA8LAZhc/3/s86E+9q2odD14A==}
+  '@clerk/shared@4.53.2':
+    resolution: {integrity: sha512-Y89yE05TzdrspL+w4JNwhH7gGGopFp3+ghamv5r57rW2XPz288VsQz9faIBeZkmU+H9hZpW/maXZ73jWv8uE/Q==}
     engines: {node: '>=20.9.0'}
     peerDependencies:
       react: ^18.0.0 || ~19.0.3 || ~19.1.4 || ~19.2.3 || ~19.3.0-0
@@ -2920,10 +2920,6 @@ packages:
   emoji-regex@10.6.0:
     resolution: {integrity: sha512-toUI84YS5YmxW219erniWD0CIVOo46xGKColeNQRgOzDorgBi1v4D71/OFzgD9GO2UGKIv1C3Sp8DAn0+j5w7A==}
 
-  enhanced-resolve@5.27.0:
-    resolution: {integrity: sha512-Do6BB2xzlcc/odFg+XEYyneAx4T/WfywO71yw9ePS2tVfRsf7JVR4mUeELadIeHzixkzbG5DpluiEFPi2WGfYQ==}
-    engines: {node: '>=10.13.0'}
-
   enhanced-resolve@5.27.2:
     resolution: {integrity: sha512-Cpp3nuaI7ZdgEsvVP6zzk08uxrfGTSUnDwijv6PZfe8qHjcUYv5X9bJF71WTt5HwOeaeVandf9zACK4jcWroNw==}
     engines: {node: '>=10.13.0'}
@@ -4688,9 +4684,9 @@ snapshots:
       fast-wrap-ansi: 0.2.2
       sisteransi: 2.0.0
 
-  '@clerk/backend@3.38.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@clerk/backend@3.38.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@clerk/shared': 4.53.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@clerk/shared': 4.53.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       standardwebhooks: 1.4.2
     transitivePeerDependencies:
       - react
@@ -4698,7 +4694,7 @@ snapshots:
 
   '@clerk/mosaic@0.19.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@clerk/shared': 4.53.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@clerk/shared': 4.53.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@floating-ui/react': 0.27.20(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -4706,11 +4702,11 @@ snapshots:
   '@clerk/react@6.21.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@clerk/mosaic': 0.19.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@clerk/shared': 4.53.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@clerk/shared': 4.53.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@clerk/shared@4.53.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@clerk/shared@4.53.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@tanstack/query-core': 5.108.7
       dequal: 2.0.3
@@ -4722,8 +4718,8 @@ snapshots:
 
   '@clerk/testing@2.3.17(@playwright/test@1.66.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@clerk/backend': 3.38.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@clerk/shared': 4.53.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@clerk/backend': 3.38.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@clerk/shared': 4.53.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       dotenv: 17.2.2
     optionalDependencies:
       '@playwright/test': 1.66.0
@@ -5957,7 +5953,7 @@ snapshots:
   '@tailwindcss/node@4.3.5':
     dependencies:
       '@jridgewell/remapping': 2.3.5
-      enhanced-resolve: 5.27.0
+      enhanced-resolve: 5.27.2
       jiti: 2.7.0
       lightningcss: 1.33.0
       magic-string: 1.4.5
@@ -6721,11 +6717,6 @@ snapshots:
       '@emmetio/css-abbreviation': 2.1.8
 
   emoji-regex@10.6.0: {}
-
-  enhanced-resolve@5.27.0:
-    dependencies:
-      graceful-fs: 4.2.12
-      tapable: 2.3.4
 
   enhanced-resolve@5.27.2:
     dependencies:
