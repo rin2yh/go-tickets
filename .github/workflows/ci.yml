@@ -82,9 +82,6 @@ jobs:
       - name: Check Go architecture
         run: go tool go-arch-lint check --project-path .
         working-directory: backend
-      - name: Test Go test analyzers
-        run: go test ./tool/lint/...
-        working-directory: backend
       - name: Check table-driven Go tests
         run: go run ./tool/lint ./...
         working-directory: backend

@@ -34,7 +34,7 @@ run = "pnpm --filter @go-tickets/e2e test"
 
 [tasks.test]
 description = "Run Go and frontend unit tests"
-run = [{ task = "test-backend" }, { task = "test-linter" }, { task = "test-frontend" }]
+run = [{ task = "test-backend" }, { task = "test-frontend" }]
 
 [tasks.check]
 description = "Run lint, architecture checks, format checks, and typechecks"

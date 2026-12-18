@@ -2,6 +2,7 @@
 description = "Run backend Go tests"
 hide = true
 dir = "backend"
+# ./... は tool/lint の analyzer のテストも含む。別のタスクで重ねて流さない。
 run = "go test ./..."
 
 [lint-go]
