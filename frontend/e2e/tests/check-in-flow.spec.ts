@@ -67,9 +67,8 @@ test("participant shows a check-in QR and staff checks them in on Admin", async 
   await test.step("Check in with the manual code on Admin", async () => {
     const adminPage = await context.newPage();
     const checkIn = new AdminCheckInPage(adminPage);
+    // Cookie はポートで分かれないため、Public でのログインが Admin にも効いている。
     await checkIn.goto(1);
-    await clerk.loaded({ page: adminPage });
-    await clerk.signIn({ page: adminPage, emailAddress: e2eUserEmail });
     await expect(adminPage.getByRole("heading", { name: "チェックイン" })).toBeVisible({
       timeout: 15_000,
     });

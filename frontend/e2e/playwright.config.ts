@@ -14,6 +14,7 @@ if (!process.env.CLERK_SECRET_KEY) {
 
 export default defineConfig({
   testDir: "./tests",
+  globalSetup: "./fixtures/global-setup.ts",
   fullyParallel: false,
   retries: 0,
   reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]],
