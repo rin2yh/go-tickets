@@ -93,3 +93,30 @@ func TestSQLQuery(t *testing.T) {
 		}
 	})
 }
+
+func TestSQLQueryRegistrationsCheckedInAt(t *testing.T) {
+	// Seeded registrations: 1 = "user" / ticket 12, 2 = "user" / ticket 21, 3 = "other" / ticket 11.
+	type input struct{ checkIns string }
+	type want struct{ checkedInAt map[int64]*string }
+	at := "2026-12-18 10:00:00"
+	testx.NewTable[input, want](t,
+		testx.NewCase("not checked in is null", input{""}, want{map[int64]*string{12: nil, 21: nil}}),
+		testx.NewCase("checked in has the time", input{`INSERT INTO check_ins(registration_id, checked_in_by, checked_in_at) VALUES (1, 'admin', '` + at + `')`}, want{map[int64]*string{12: &at, 21: nil}}),
+		testx.NewCase("another user's check-in is not mixed in", input{`INSERT INTO check_ins(registration_id, checked_in_by, checked_in_at) VALUES (3, 'admin', '` + at + `')`}, want{map[int64]*string{12: nil, 21: nil}}),
+	).Run(func(t *testing.T, in input, want want) {
+		db := store.NewDB(t)
+		store.Seed(t, db)
+		if _, err := db.Exec(in.checkIns); err != nil {
+			t.Fatal(err)
+		}
+		got, err := (ticket.SQLQuery{DB: db}).Registrations(context.Background(), "user")
+		if err != nil || len(got) != len(want.checkedInAt) {
+			t.Fatalf("Registrations() = %#v, %v; want %d rows", got, err, len(want.checkedInAt))
+		}
+		for _, registration := range got {
+			if !reflect.DeepEqual(registration.CheckedInAt, want.checkedInAt[registration.TicketTypeID]) {
+				t.Fatalf("ticket type %d checked_in_at = %v; want %v", registration.TicketTypeID, registration.CheckedInAt, want.checkedInAt[registration.TicketTypeID])
+			}
+		}
+	})
+}
