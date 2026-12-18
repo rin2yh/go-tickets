@@ -15,7 +15,7 @@ description: Use this skill only when developing in a linked Git worktree. Apply
 ## 開始時
 
 - `pwd`、`git rev-parse --show-toplevel`、`git status --short --branch`、`git worktree list --porcelain` を確認し、現在のworktree、ブランチ、変更状態を特定する。
-- 作業前に、ルートおよび変更対象ディレクトリの `AGENTS.md` と対象プロジェクトの開発手順を読む。
+- 作業前に、ルートの `AGENTS.md`、変更対象に合う `.claude/rules/` のルール、対象プロジェクトの開発手順を読む。
 - git hooksの有効化方式を `git config --show-origin --get core.hooksPath`、関連設定、hookスクリプトから確認する。設定ファイルを変更して無効化しない。
 
 ## mise と hooks
