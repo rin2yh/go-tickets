@@ -177,13 +177,12 @@ func (s SQLTokens) Resolve(ctx context.Context, eventID int64, raw string) (Reso
 // TokenHandler issues QR check-in tokens to participants (Public) and resolves
 // scanned tokens to registrations (Admin). Admin needs no key.
 type TokenHandler struct {
-	tokens              SQLTokens
-	key                 *Key
-	authenticatedUserID func(*http.Request) string
+	tokens SQLTokens
+	key    *Key
 }
 
-func NewTokenHandler(tokens SQLTokens, key *Key, authenticatedUserID func(*http.Request) string) *TokenHandler {
-	return &TokenHandler{tokens: tokens, key: key, authenticatedUserID: authenticatedUserID}
+func NewTokenHandler(tokens SQLTokens, key *Key) *TokenHandler {
+	return &TokenHandler{tokens: tokens, key: key}
 }
 
 // Issue handles POST /api/check-in-token.
@@ -195,7 +194,7 @@ func (h *TokenHandler) Issue(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
-	token, err := h.tokens.Issue(r.Context(), h.authenticatedUserID(r), input.TicketTypeID, h.key)
+	token, err := h.tokens.Issue(r.Context(), httpx.UserID(r), input.TicketTypeID, h.key)
 	switch {
 	case err == nil:
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"token": token})

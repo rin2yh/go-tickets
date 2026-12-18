@@ -19,3 +19,7 @@ node_modules/
 build/
 **/dist/
 **/.astro/
+
+# Mutation testing (gomu) history and reports
+.gomu_history.json
+mutation-report.*

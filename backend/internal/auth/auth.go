@@ -15,8 +15,6 @@ import (
 	httpx "github.com/rin2yh/go-tickets/x/http"
 )
 
-type userIDKey struct{}
-
 var validUserID = regexp.MustCompile(`^user_[A-Za-z0-9]{1,123}$`)
 
 // Authenticator verifies Clerk session tokens and stores the verified user ID
@@ -75,7 +73,7 @@ func (a *Authenticator) Wrap(next http.Handler) http.Handler {
 			unauthorized(w, r)
 			return
 		}
-		ctx := context.WithValue(r.Context(), userIDKey{}, claims.Subject)
+		ctx := httpx.WithUserID(r.Context(), claims.Subject)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 	return a.verify(handler)
@@ -100,12 +98,6 @@ func (a *Authenticator) hasAuthorizedParty(party string) bool {
 	return ok
 }
 
-// UserID returns the authenticated Clerk user ID stored by Wrap.
-func UserID(r *http.Request) string {
-	userID, _ := r.Context().Value(userIDKey{}).(string)
-	return userID
-}
-
 // IsAdmin reports whether the Clerk user ID is present in the administrators table.
 func IsAdmin(ctx context.Context, db *sql.DB, userID string) (bool, error) {
 	var admin bool
@@ -120,23 +112,21 @@ func unauthorized(w http.ResponseWriter, _ *http.Request) {
 }
 
 // Authenticated requires a user identity established by the Clerk authenticator.
-func Authenticated(userID func(*http.Request) string) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if userID(r) == "" {
-				httpx.WriteError(w, http.StatusUnauthorized, "unauthorized")
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	}
+func Authenticated(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if httpx.UserID(r) == "" {
+			httpx.WriteError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // AdminOnly requires an authenticated user that is present in the administrators table.
-func AdminOnly(userID func(*http.Request) string, isAdmin func(context.Context, string) (bool, error)) func(http.Handler) http.Handler {
+func AdminOnly(db *sql.DB) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
-		return Authenticated(userID)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			admin, err := isAdmin(r.Context(), userID(r))
+		return Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			admin, err := IsAdmin(r.Context(), db, httpx.UserID(r))
 			if err != nil {
 				httpx.WriteError(w, http.StatusInternalServerError, "database_error")
 				return

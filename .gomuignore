@@ -1,0 +1,13 @@
+# 変異テスト（gomu）の対象から外すもの。対象は backend/internal/ と backend/x/ の本番のコード。
+# gomu は対象のパスの直下に .git が無いと差分を取れず全体を流すので、リポジトリの根を対象にし、この除外も根に置く。
+# パスはリポジトリの根からの相対で書く。
+# frontend/: Go のコードが無い
+frontend/
+# backend/cmd/: Workers の組み立てだけで、Go のテストが無い（E2E で確かめる）
+backend/cmd/
+# backend/internal/test/store/: テスト用の SQLite の準備で、本番のコードではない
+backend/internal/test/store/
+# backend/x/test/: テストの補助で、本番のコードではない
+backend/x/test/
+# backend/tool/lint/: 開発用の静的解析で、本番のコードではない
+backend/tool/lint/

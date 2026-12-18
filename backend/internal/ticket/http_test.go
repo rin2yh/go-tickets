@@ -11,7 +11,9 @@ import (
 
 	"github.com/rin2yh/go-tickets/internal/auth"
 	"github.com/rin2yh/go-tickets/internal/event"
+	teststore "github.com/rin2yh/go-tickets/internal/test/store"
 	"github.com/rin2yh/go-tickets/internal/ticket"
+	httpx "github.com/rin2yh/go-tickets/x/http"
 	"github.com/rin2yh/go-tickets/x/test"
 )
 
@@ -26,7 +28,7 @@ func TestPublicHandler(t *testing.T) {
 		testx.NewCase("legacy registrations path is gone", input{path: "/registrations"}, want{status: http.StatusNotFound}),
 	).Run(func(t *testing.T, in input, want want) {
 		r := httptest.NewRequest(http.MethodGet, in.path, nil)
-		r.Header.Set("X-Test-Authenticated-User", "user_Authenticated")
+		r = asUser(r, "user_Authenticated")
 		w := httptest.NewRecorder()
 		testPublicMux(&fakeStore{}).ServeHTTP(w, r)
 		if w.Code != want.status {
@@ -48,7 +50,7 @@ func TestRegisterHandler(t *testing.T) {
 	).Run(func(t *testing.T, in input, want want) {
 		store := &in.store
 		r := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(in.body))
-		r.Header.Set("X-Test-Authenticated-User", "user_Authenticated")
+		r = asUser(r, "user_Authenticated")
 		w := httptest.NewRecorder()
 		testPublicMux(store).ServeHTTP(w, r)
 		if w.Code != want.status {
@@ -68,7 +70,7 @@ func TestPublicHandlerInvalidRequestBodies(t *testing.T) {
 		testx.NewCase("cancel", input{path: "/api/registrations/cancel"}, want{status: http.StatusBadRequest}),
 	).Run(func(t *testing.T, in input, want want) {
 		r := httptest.NewRequest(http.MethodPost, in.path, strings.NewReader(`{`))
-		r.Header.Set("X-Test-Authenticated-User", "user_Authenticated")
+		r = asUser(r, "user_Authenticated")
 		w := httptest.NewRecorder()
 		testPublicMux(&fakeStore{}).ServeHTTP(w, r)
 		if w.Code != want.status {
@@ -100,7 +102,7 @@ func TestCancelRegistrationHandler(t *testing.T) {
 	).Run(func(t *testing.T, in input, want want) {
 		store := &in.store
 		r := httptest.NewRequest(http.MethodPost, "/api/registrations/cancel", strings.NewReader(`{"ticket_type_id":1,"user_id":"user_Attacker"}`))
-		r.Header.Set("X-Test-Authenticated-User", "user_Authenticated")
+		r = asUser(r, "user_Authenticated")
 		w := httptest.NewRecorder()
 		testPublicMux(store).ServeHTTP(w, r)
 		if w.Code != want.status {
@@ -122,11 +124,11 @@ func TestRegisterHandlerUnauthenticated(t *testing.T) {
 }
 
 func TestRegisterHandlerRequiresParticipantName(t *testing.T) {
-	h := ticket.NewHandler(&fakeStore{}, &fakeStore{}, testAuthenticatedUserID, fakeParticipantProfile{})
+	h := ticket.NewHandler(&fakeStore{}, &fakeStore{}, fakeParticipantProfile{})
 	mux := http.NewServeMux()
-	mux.Handle("POST /api/registrations", auth.Authenticated(testAuthenticatedUserID)(http.HandlerFunc(h.Register)))
+	mux.Handle("POST /api/registrations", auth.Authenticated(http.HandlerFunc(h.Register)))
 	req := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(`{"ticket_type_id":1}`))
-	req.Header.Set("X-Test-Authenticated-User", "user_Authenticated")
+	req = asUser(req, "user_Authenticated")
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "participant_name_required") {
@@ -150,26 +152,23 @@ func TestAdminHandler(t *testing.T) {
 		testx.NewCase("non-positive ticket type id", input{path: "/api/ticket-types/0/status", store: fakeStore{admin: true}}, want{status: http.StatusBadRequest, code: "invalid_ticket_type_id"}),
 		testx.NewCase("database error", input{path: "/api/ticket-types/1/status", store: fakeStore{admin: true, statusErr: errors.New("db")}}, want{status: http.StatusInternalServerError}),
 		testx.NewCase("general user", input{path: "/api/ticket-types/1/status"}, want{status: http.StatusForbidden}),
-		testx.NewCase("administrator lookup error", input{path: "/api/ticket-types/1/status", store: fakeStore{adminErr: errors.New("db")}}, want{status: http.StatusInternalServerError}),
+		testx.NewCase("administrator lookup error", input{path: "/api/ticket-types/1/status", store: fakeStore{adminLookupFails: true}}, want{status: http.StatusInternalServerError}),
 	).Run(func(t *testing.T, in input, want want) {
 		store := &in.store
 		r := httptest.NewRequest(http.MethodGet, in.path, nil)
-		r.Header.Set("X-Test-Authenticated-User", "user_ValidUser")
+		r = asUser(r, "user_admin")
 		w := httptest.NewRecorder()
-		testAdminMux(store).ServeHTTP(w, r)
+		testAdminMux(t, store).ServeHTTP(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d", w.Code, want.status)
 		}
 		if want.code != "" && !strings.Contains(w.Body.String(), `"error":"`+want.code+`"`) {
 			t.Fatalf("body = %s, want code %q", w.Body.String(), want.code)
 		}
-		if store.adminUser != "user_ValidUser" {
-			t.Fatalf("admin lookup user = %q", store.adminUser)
-		}
 	})
 
 	legacy := httptest.NewRecorder()
-	testAdminMux(&fakeStore{admin: true}).ServeHTTP(legacy, httptest.NewRequest(http.MethodGet, "/ticket-types/1/status", nil))
+	testAdminMux(t, &fakeStore{admin: true}).ServeHTTP(legacy, httptest.NewRequest(http.MethodGet, "/ticket-types/1/status", nil))
 	if legacy.Code != http.StatusNotFound {
 		t.Fatalf("legacy status path = %d, want %d", legacy.Code, http.StatusNotFound)
 	}
@@ -188,9 +187,9 @@ func TestAdminHandler(t *testing.T) {
 	).Run(func(t *testing.T, in statusInput, want statusWant) {
 		store := &in.store
 		r := httptest.NewRequest(http.MethodGet, in.path, nil)
-		r.Header.Set("X-Test-Authenticated-User", "user_ValidUser")
+		r = asUser(r, "user_admin")
 		w := httptest.NewRecorder()
-		testAdminMux(store).ServeHTTP(w, r)
+		testAdminMux(t, store).ServeHTTP(w, r)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d", w.Code, want.status)
 		}
@@ -203,14 +202,12 @@ func TestAdminHandler(t *testing.T) {
 		}
 	})
 	t.Run("unauthenticated", func(t *testing.T) {
-		store := &fakeStore{admin: true}
+		// 判定の DB を閉じておく。認証より先に管理者の判定が走れば 500 になる。
+		store := &fakeStore{adminLookupFails: true}
 		w := httptest.NewRecorder()
-		testAdminMux(store).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/ticket-types/1/status", nil))
+		testAdminMux(t, store).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/ticket-types/1/status", nil))
 		if w.Code != http.StatusUnauthorized {
 			t.Fatalf("status = %d, want 401", w.Code)
-		}
-		if store.adminUser != "" {
-			t.Fatal("admin lookup ran for unauthenticated request")
 		}
 	})
 }
@@ -237,9 +234,9 @@ func TestAdminRegistrationsHandler(t *testing.T) {
 	).Run(func(t *testing.T, in input, want want) {
 		store := &in.store
 		req := httptest.NewRequest(http.MethodGet, in.path, nil)
-		req.Header.Set("X-Test-Authenticated-User", "user_admin")
+		req = asUser(req, "user_admin")
 		w := httptest.NewRecorder()
-		testAdminMux(store).ServeHTTP(w, req)
+		testAdminMux(t, store).ServeHTTP(w, req)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -264,7 +261,7 @@ func TestRegisterCommandErrors(t *testing.T) {
 	).Run(func(t *testing.T, in input, want want) {
 		store := &fakeStore{registerErr: in.err}
 		req := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(`{"ticket_type_id":1}`))
-		req.Header.Set("X-Test-Authenticated-User", "user_1")
+		req = asUser(req, "user_1")
 		w := httptest.NewRecorder()
 		testPublicMux(store).ServeHTTP(w, req)
 		if w.Code != want.status {
@@ -287,9 +284,9 @@ func TestAdminTicketMutationErrors(t *testing.T) {
 		testx.NewCase("update reports database failure", input{method: http.MethodPut, path: "/api/ticket-types/1", body: `{"name":"General","capacity":1}`, store: fakeStore{admin: true, updateTicketTypeErr: errors.New("db")}}, want{status: http.StatusInternalServerError}),
 	).Run(func(t *testing.T, in input, want want) {
 		req := httptest.NewRequest(in.method, in.path, strings.NewReader(in.body))
-		req.Header.Set("X-Test-Authenticated-User", "user_admin")
+		req = asUser(req, "user_admin")
 		w := httptest.NewRecorder()
-		testAdminMux(&in.store).ServeHTTP(w, req)
+		testAdminMux(t, &in.store).ServeHTTP(w, req)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -322,9 +319,9 @@ func TestAdminDeleteHandlers(t *testing.T) {
 		testx.NewCase("ticket type invalid id", input{path: "/api/ticket-types/0", user: "user_admin", store: fakeStore{admin: true}}, want{status: http.StatusBadRequest, code: "invalid_ticket_type_id"}),
 	).Run(func(t *testing.T, in input, want want) {
 		req := httptest.NewRequest(http.MethodDelete, in.path, nil)
-		req.Header.Set("X-Test-Authenticated-User", in.user)
+		req = asUser(req, in.user)
 		w := httptest.NewRecorder()
-		testAdminMux(&in.store).ServeHTTP(w, req)
+		testAdminMux(t, &in.store).ServeHTTP(w, req)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -347,9 +344,9 @@ func TestTicketTypeNameLengthCountsCharacters(t *testing.T) {
 		testx.NewCase("update with 201 Japanese characters", input{http.MethodPut, "/api/ticket-types/1", strings.Repeat("あ", 201)}, want{status: http.StatusBadRequest, code: "invalid_ticket_name"}),
 	).Run(func(t *testing.T, in input, want want) {
 		req := httptest.NewRequest(in.method, in.path, strings.NewReader(`{"name":"`+in.name+`","capacity":1}`))
-		req.Header.Set("X-Test-Authenticated-User", "user_admin")
+		req = asUser(req, "user_admin")
 		w := httptest.NewRecorder()
-		testAdminMux(&fakeStore{admin: true}).ServeHTTP(w, req)
+		testAdminMux(t, &fakeStore{admin: true}).ServeHTTP(w, req)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -379,9 +376,9 @@ func TestTicketTypeInputErrorCodes(t *testing.T) {
 		t.Run(target.method, func(t *testing.T) {
 			testx.NewTable[input, want](t, cases...).Run(func(t *testing.T, in input, want want) {
 				req := httptest.NewRequest(target.method, target.path, strings.NewReader(in.body))
-				req.Header.Set("X-Test-Authenticated-User", "user_admin")
+				req = asUser(req, "user_admin")
 				w := httptest.NewRecorder()
-				testAdminMux(&fakeStore{admin: true}).ServeHTTP(w, req)
+				testAdminMux(t, &fakeStore{admin: true}).ServeHTTP(w, req)
 				if w.Code != http.StatusBadRequest {
 					t.Fatalf("status = %d, want 400: %s", w.Code, w.Body.String())
 				}
@@ -397,7 +394,7 @@ func TestTicketTypeInputErrorCodes(t *testing.T) {
 func TestRegistrationListDatabaseError(t *testing.T) {
 	store := &fakeStore{registrationsErr: errors.New("db")}
 	req := httptest.NewRequest(http.MethodGet, "/api/registrations", nil)
-	req.Header.Set("X-Test-Authenticated-User", "user_1")
+	req = asUser(req, "user_1")
 	w := httptest.NewRecorder()
 	testPublicMux(store).ServeHTTP(w, req)
 	if w.Code != http.StatusInternalServerError {
@@ -416,7 +413,7 @@ func TestHealthEndpoint(t *testing.T) {
 func TestCancelRegistrationDatabaseError(t *testing.T) {
 	store := &fakeStore{cancelErr: errors.New("db")}
 	req := httptest.NewRequest(http.MethodPost, "/api/registrations/cancel", strings.NewReader(`{"ticket_type_id":1}`))
-	req.Header.Set("X-Test-Authenticated-User", "user_1")
+	req = asUser(req, "user_1")
 	w := httptest.NewRecorder()
 	testPublicMux(store).ServeHTTP(w, req)
 	if w.Code != http.StatusInternalServerError {
@@ -433,9 +430,9 @@ func TestRegisterProfileRequirements(t *testing.T) {
 		testx.NewCase("participant name missing", input{profile: fakeParticipantProfile{}}, want{status: http.StatusForbidden}),
 	).Run(func(t *testing.T, in input, want want) {
 		store := &fakeStore{}
-		h := ticket.NewHandler(store, store, testAuthenticatedUserID, in.profile)
+		h := ticket.NewHandler(store, store, in.profile)
 		req := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(`{"ticket_type_id":1}`))
-		req.Header.Set("X-Test-Authenticated-User", "user_1")
+		req = asUser(req, "user_1")
 		w := httptest.NewRecorder()
 		h.Register(w, req)
 		if w.Code != want.status || store.registeredUser != "" {
@@ -453,7 +450,7 @@ func TestRegistrationInputValidation(t *testing.T) {
 		testx.NewCase("negative ticket id", input{body: `{"ticket_type_id":-1}`}, want{status: http.StatusBadRequest}),
 	).Run(func(t *testing.T, in input, want want) {
 		store := &fakeStore{}
-		h := ticket.NewHandler(store, store, testAuthenticatedUserID, fakeParticipantProfile{name: "Ada"})
+		h := ticket.NewHandler(store, store, fakeParticipantProfile{name: "Ada"})
 		req := httptest.NewRequest(http.MethodPost, "/api/registrations", strings.NewReader(in.body))
 		w := httptest.NewRecorder()
 		h.Register(w, req)
@@ -479,9 +476,9 @@ func TestAdminEventAndTicketManagementBehavior(t *testing.T) {
 	).Run(func(t *testing.T, in input, want want) {
 		store := &fakeStore{admin: true}
 		req := httptest.NewRequest(in.method, in.path, strings.NewReader(in.body))
-		req.Header.Set("X-Test-Authenticated-User", "user_admin")
+		req = asUser(req, "user_admin")
 		w := httptest.NewRecorder()
-		testAdminMux(store).ServeHTTP(w, req)
+		testAdminMux(t, store).ServeHTTP(w, req)
 		if w.Code != want.status {
 			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
 		}
@@ -489,9 +486,9 @@ func TestAdminEventAndTicketManagementBehavior(t *testing.T) {
 	t.Run("management requires administrator", func(t *testing.T) {
 		store := &fakeStore{}
 		req := httptest.NewRequest(http.MethodPost, "/api/events", strings.NewReader(`{"name":"GoConf"}`))
-		req.Header.Set("X-Test-Authenticated-User", "user_regular")
+		req = asUser(req, "user_regular")
 		w := httptest.NewRecorder()
-		testAdminMux(store).ServeHTTP(w, req)
+		testAdminMux(t, store).ServeHTTP(w, req)
 		if w.Code != http.StatusForbidden {
 			t.Fatalf("status=%d, want 403", w.Code)
 		}
@@ -499,27 +496,41 @@ func TestAdminEventAndTicketManagementBehavior(t *testing.T) {
 }
 
 func testPublicMux(store *fakeStore) *http.ServeMux {
-	h := ticket.NewHandler(store, store, testAuthenticatedUserID, fakeParticipantProfile{name: "Attendee"})
+	h := ticket.NewHandler(store, store, fakeParticipantProfile{name: "Attendee"})
 	events := event.NewHandler(store, store)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", h.Health)
 	mux.Handle("GET /api/auth/config", h.AuthConfig("pk_test_example"))
 	mux.HandleFunc("GET /api/events", events.Events)
 	mux.HandleFunc("GET /api/events/{id}", events.Event)
-	protected := auth.Authenticated(testAuthenticatedUserID)
+	protected := auth.Authenticated
 	mux.Handle("GET /api/registrations", protected(http.HandlerFunc(h.Registrations)))
 	mux.Handle("POST /api/registrations", protected(http.HandlerFunc(h.Register)))
 	mux.Handle("POST /api/registrations/cancel", protected(http.HandlerFunc(h.CancelRegistration)))
 	return mux
 }
 
-func testAdminMux(store *fakeStore) *http.ServeMux {
-	h := ticket.NewHandler(store, store, testAuthenticatedUserID, nil)
+// testAdminMux は、管理者の判定に本物の SQLite を使う。store.admin なら user_admin を administrators に入れ、
+// store.adminLookupFails なら DB を閉じて判定を 500 にする。
+func testAdminMux(t *testing.T, store *fakeStore) *http.ServeMux {
+	t.Helper()
+	db := teststore.NewDB(t)
+	if store.admin {
+		if _, err := db.Exec(`INSERT INTO administrators(clerk_user_id) VALUES ('user_admin')`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if store.adminLookupFails {
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := ticket.NewHandler(store, store, nil)
 	events := event.NewHandler(store, store)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", h.Health)
 	mux.Handle("GET /api/auth/config", h.AuthConfig("pk_test_example"))
-	adminOnly := auth.AdminOnly(testAuthenticatedUserID, store.IsAdmin)
+	adminOnly := auth.AdminOnly(db)
 	mux.Handle("GET /api/admin/events", adminOnly(http.HandlerFunc(events.AdminEvents)))
 	mux.Handle("GET /api/admin/events/{id}", adminOnly(http.HandlerFunc(events.AdminEvent)))
 	mux.Handle("GET /api/admin/events/{id}/registrations", adminOnly(http.HandlerFunc(h.AdminRegistrations)))
@@ -533,15 +544,16 @@ func testAdminMux(store *fakeStore) *http.ServeMux {
 	return mux
 }
 
-func testAuthenticatedUserID(r *http.Request) string {
-	return r.Header.Get("X-Test-Authenticated-User")
+// asUser は、認証を通った request と同じく、利用者 ID を context に入れる。
+func asUser(r *http.Request, userID string) *http.Request {
+	return r.WithContext(httpx.WithUserID(r.Context(), userID))
 }
 
 // TestRegistrationsHandlerSendsCheckedInAt keeps checked_in_at in every item, as null
 // before check-in, so the client can tell "not checked in" from a missing field.
 func TestRegistrationsHandlerSendsCheckedInAt(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/api/registrations", nil)
-	r.Header.Set("X-Test-Authenticated-User", "user_Authenticated")
+	r = asUser(r, "user_Authenticated")
 	w := httptest.NewRecorder()
 	testPublicMux(&fakeStore{}).ServeHTTP(w, r)
 	var items []map[string]any

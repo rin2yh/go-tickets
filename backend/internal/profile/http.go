@@ -14,9 +14,7 @@ import (
 
 const metadataKey = "participant_name"
 
-// mimic v0.1.1 は -o で interface と同じディレクトリに出すと、-pkg profile_test でも出力先を profile と
-// 見なして修飾を落とすため、標準出力をリダイレクトする。mimic の版を上げるときに見直す。
-//go:generate sh -c "go tool mimic gen -pkg profile_test . ClerkUsers > mock_gen_test.go"
+//go:generate go tool mimic gen -o mock_gen_test.go . ClerkUsers
 
 // ClerkUsers is the part of the Clerk Backend API users client the store uses.
 // *clerkuser.Client satisfies it.
@@ -96,12 +94,11 @@ func (s *Store) syncProjection(ctx context.Context, userID, name string) error {
 }
 
 type Handler struct {
-	Store  *Store
-	UserID func(*http.Request) string
+	Store *Store
 }
 
 func (h Handler) Get(w http.ResponseWriter, r *http.Request) {
-	name, err := h.Store.Name(r.Context(), h.UserID(r))
+	name, err := h.Store.Name(r.Context(), httpx.UserID(r))
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadGateway, "profile_unavailable")
 		return
@@ -122,7 +119,7 @@ func (h Handler) Save(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid_name")
 		return
 	}
-	if err := h.Store.Save(r.Context(), h.UserID(r), name); err != nil {
+	if err := h.Store.Save(r.Context(), httpx.UserID(r), name); err != nil {
 		httpx.WriteError(w, http.StatusBadGateway, "profile_unavailable")
 		return
 	}

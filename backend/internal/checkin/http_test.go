@@ -12,14 +12,13 @@ import (
 	"github.com/rin2yh/go-tickets/internal/auth"
 	"github.com/rin2yh/go-tickets/internal/checkin"
 	"github.com/rin2yh/go-tickets/internal/ticket"
+	httpx "github.com/rin2yh/go-tickets/x/http"
 	"github.com/rin2yh/go-tickets/x/test"
 )
 
-func testUserID(r *http.Request) string { return r.Header.Get("X-Test-Authenticated-User") }
-
 func testMux(db *sql.DB, queries checkin.Query, commands checkin.Command) *http.ServeMux {
-	h := checkin.NewHandler(queries, commands, testUserID)
-	adminOnly := auth.AdminOnly(testUserID, func(ctx context.Context, userID string) (bool, error) { return auth.IsAdmin(ctx, db, userID) })
+	h := checkin.NewHandler(queries, commands)
+	adminOnly := auth.AdminOnly(db)
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/admin/events/{id}/check-ins", adminOnly(http.HandlerFunc(h.Attendees)))
 	mux.Handle("PUT /api/admin/events/{id}/registrations/{registrationId}/check-in", adminOnly(http.HandlerFunc(h.CheckIn)))
@@ -29,12 +28,17 @@ func testMux(db *sql.DB, queries checkin.Query, commands checkin.Command) *http.
 
 func serve(mux *http.ServeMux, method, path, user string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, path, nil)
-	if user != "" {
-		r.Header.Set("X-Test-Authenticated-User", user)
-	}
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, r)
+	mux.ServeHTTP(w, asUser(r, user))
 	return w
+}
+
+// asUser は、認証を通った request と同じく、利用者 ID を context に入れる。user が空なら認証していない request のまま返す。
+func asUser(r *http.Request, user string) *http.Request {
+	if user == "" {
+		return r
+	}
+	return r.WithContext(httpx.WithUserID(r.Context(), user))
 }
 
 func sqlMux(t *testing.T) (*sql.DB, *http.ServeMux) {
@@ -133,8 +137,8 @@ func TestAttendeesHandlerForwardsQuery(t *testing.T) {
 		testx.NewCase("trims query and forwards page", input{"/api/admin/events/7/check-ins?q=%20Ada%20&page=3"}, want{http.StatusOK, "Ada", 3}),
 	).Run(func(t *testing.T, in input, want want) {
 		db := seededDB(t)
-		query := &QueryMock{AttendeesFunc: emptyAttendees}
-		w := serve(testMux(db, query, &CommandMock{}), http.MethodGet, in.path, "admin")
+		query := &checkin.QueryMock{AttendeesFunc: emptyAttendees}
+		w := serve(testMux(db, query, &checkin.CommandMock{}), http.MethodGet, in.path, "admin")
 		calls := query.AttendeesCalls()
 		if w.Code != want.status || len(calls) != 1 {
 			t.Fatalf("status = %d, calls = %d", w.Code, len(calls))
@@ -155,10 +159,10 @@ func TestCheckInHandlerDatabaseErrors(t *testing.T) {
 	).Run(func(t *testing.T, in input, want want) {
 		db := seededDB(t)
 		failure := errors.New("db")
-		query := &QueryMock{AttendeesFunc: func(context.Context, int64, string, int) (checkin.Page, error) {
+		query := &checkin.QueryMock{AttendeesFunc: func(context.Context, int64, string, int) (checkin.Page, error) {
 			return checkin.Page{}, failure
 		}}
-		command := &CommandMock{
+		command := &checkin.CommandMock{
 			CheckInFunc: func(context.Context, int64, int64, string, string) (checkin.CheckIn, error) {
 				return checkin.CheckIn{}, failure
 			},
