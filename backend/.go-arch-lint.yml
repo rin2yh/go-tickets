@@ -67,6 +67,7 @@ deps:
       - event
       - ticket
       - profile
+      - checkin
       - http
 
   admin:

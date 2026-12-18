@@ -1,1 +1,4 @@
 CLERK_SECRET_KEY=
+# QR check-in token key ring: comma-separated "version:base64 key (>= 32 bytes)", current key first.
+# `mise run init` replaces the placeholder with a generated key.
+CHECK_IN_TOKEN_KEYS=klocal:<openssl rand -base64 32>
