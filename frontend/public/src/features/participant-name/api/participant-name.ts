@@ -4,8 +4,8 @@ type TokenGetter = () => Promise<string | null>;
 
 export const participantNameMaxLength = 100;
 
-// 参加者名の項目に出すエラー（fieldError）と、フォーム全体に出すエラー（formError）を分けて返す。
-export type ParticipantNameError = { fieldError: string } | { formError: string };
+// 参加者名の項目に出すエラー。これ以外の Error はフォーム全体に出す。
+export class ParticipantNameInputError extends Error {}
 
 const tooLongMessage = `参加者名は${participantNameMaxLength}文字以内で入力してください`;
 
@@ -29,10 +29,10 @@ export function validateParticipantName(name: string): string | undefined {
   return undefined;
 }
 
-function errorFromCode(code?: string): ParticipantNameError {
+function errorFromCode(code?: string) {
   const fieldError = code && fieldErrorMessages[code];
-  if (fieldError) return { fieldError };
-  return { formError: (code && formErrorMessages[code]) || defaultFormError };
+  if (fieldError) return new ParticipantNameInputError(fieldError);
+  return new Error((code && formErrorMessages[code]) || defaultFormError);
 }
 
 export function saveParticipantName(getToken: TokenGetter, name: string) {
@@ -49,7 +49,8 @@ export function saveParticipantName(getToken: TokenGetter, name: string) {
           body: JSON.stringify({ name }),
         });
       },
-      catch: (): ParticipantNameError => ({ formError: networkFormError }),
+      catch: (error) =>
+        error instanceof Error ? error : new Error(networkFormError, { cause: error }),
     }),
     Result.andThen((response) => {
       if (!response.ok) {
@@ -59,7 +60,8 @@ export function saveParticipantName(getToken: TokenGetter, name: string) {
               const payload: { error?: string } = await response.json();
               return payload.error;
             },
-            catch: () => undefined,
+            catch: (error) =>
+              error instanceof Error ? error : new Error(defaultFormError, { cause: error }),
           }),
           Result.orElse(() => Result.succeed(undefined)),
           Result.andThen((code) => Result.fail(errorFromCode(code))),
@@ -71,7 +73,8 @@ export function saveParticipantName(getToken: TokenGetter, name: string) {
           const payload: { name: string } = await response.json();
           return payload.name;
         },
-        catch: (): ParticipantNameError => ({ formError: networkFormError }),
+        catch: (error) =>
+          error instanceof Error ? error : new Error(networkFormError, { cause: error }),
       });
     }),
   );

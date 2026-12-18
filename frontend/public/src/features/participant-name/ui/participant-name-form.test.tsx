@@ -77,7 +77,8 @@ describe("ParticipantNameForm", () => {
     {
       name: "network failure",
       response: async (): Promise<Response> => {
-        throw new TypeError("Failed to fetch");
+        // oxlint-disable-next-line no-throw-literal
+        throw "offline";
       },
       message: "保存に失敗しました。通信環境を確認して再度お試しください",
     },
@@ -104,6 +105,8 @@ describe("ParticipantNameForm", () => {
 
     const alert = await screen.findByText(message);
     expect(alert.closest("[data-slot=field-error]")).toBeNull();
+    // 全体向けの Alert は項目より上に出す。
+    expect(alert.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(input.getAttribute("aria-invalid")).toBeNull();
     expect(input.getAttribute("aria-describedby")).toBeNull();
   });

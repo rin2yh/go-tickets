@@ -7,6 +7,7 @@ import { Card, CardContent } from "@go-tickets/ui/components/card";
 import { Field, FieldError, FieldLabel } from "@go-tickets/ui/components/field";
 import { Input } from "@go-tickets/ui/components/input";
 import {
+  ParticipantNameInputError,
   participantNameMaxLength,
   saveParticipantName,
   validateParticipantName,
@@ -35,6 +36,7 @@ export function ParticipantNameForm({
           <p className="m-0 leading-relaxed text-muted-foreground">
             イベントの参加者一覧などで使う名前です。実名・ハンドルネームのどちらでも構いません。あとから変更できます。
           </p>
+          {formError && <Alert variant="destructive">{formError}</Alert>}
           <Field data-invalid={fieldError ? true : undefined} className="gap-2">
             <FieldLabel className="font-semibold" htmlFor={inputId}>
               参加者名
@@ -51,7 +53,6 @@ export function ParticipantNameForm({
             />
             <FieldError id={fieldErrorId}>{fieldError}</FieldError>
           </Field>
-          {formError && <Alert variant="destructive">{formError}</Alert>}
           <Button disabled={busy}>保存して続ける</Button>
         </form>
       </CardContent>
@@ -87,8 +88,8 @@ function useParticipantNameForm({
     setFieldError("");
     const result = await saveParticipantName(getToken, name.trim());
     if (Result.isFailure(result)) {
-      if ("fieldError" in result.error) setFieldError(result.error.fieldError);
-      else setFormError(result.error.formError);
+      if (result.error instanceof ParticipantNameInputError) setFieldError(result.error.message);
+      else setFormError(result.error.message);
     } else onSaved(result.value);
     setBusy(false);
   };
