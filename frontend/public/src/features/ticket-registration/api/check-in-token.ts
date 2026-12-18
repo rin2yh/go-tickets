@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { NetworkError } from "../../../shared/lib/network";
 
 type TokenGetter = () => Promise<string | null>;
 
@@ -12,8 +13,7 @@ export function fetchCheckInToken(getToken: TokenGetter, ticketTypeId: number) {
   return Result.pipe(
     Result.try({
       try: () => getToken(),
-      catch: (error) =>
-        error instanceof Error ? error : new Error("通信に失敗しました", { cause: error }),
+      catch: (error) => new Error("通信に失敗しました", { cause: error }),
     }),
     Result.andThen((token) => {
       if (!token) {
@@ -30,8 +30,7 @@ export function fetchCheckInToken(getToken: TokenGetter, ticketTypeId: number) {
             },
             body: JSON.stringify({ ticket_type_id: ticketTypeId }),
           }),
-        catch: (error) =>
-          error instanceof Error ? error : new Error("通信に失敗しました", { cause: error }),
+        catch: (error) => new NetworkError(error),
       });
     }),
     Result.andThen((response) => {
@@ -40,8 +39,7 @@ export function fetchCheckInToken(getToken: TokenGetter, ticketTypeId: number) {
           const result: { token?: string; error?: string } = await response.json();
           return result;
         },
-        catch: (error) =>
-          error instanceof Error ? error : new Error("通信に失敗しました", { cause: error }),
+        catch: (error) => new Error("通信に失敗しました", { cause: error }),
       });
 
       if (!response.ok) {

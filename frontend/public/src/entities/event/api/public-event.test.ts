@@ -89,7 +89,10 @@ describe("public event queries", () => {
     const result = await fetchPublicEvent(42);
 
     expect(Result.isFailure(result)).toBe(true);
-    if (Result.isFailure(result)) expect(result.error.message).toBe("network unavailable");
+    if (Result.isFailure(result))
+      expect(result.error.message).toBe(
+        "通信に失敗しました。接続を確かめて、もう一度お試しください",
+      );
   });
 
   it("returns JSON parsing failures as Result failures", async () => {
@@ -106,7 +109,7 @@ describe("public event queries", () => {
     const result = await fetchPublicEvent(42);
 
     expect(Result.isFailure(result)).toBe(true);
-    if (Result.isFailure(result)) expect(result.error.message).toBe("invalid JSON");
+    if (Result.isFailure(result)) expect(result.error.message).toBe("イベントを取得できません");
   });
 
   it("returns an HTTP failure when the public event list cannot be loaded", async () => {

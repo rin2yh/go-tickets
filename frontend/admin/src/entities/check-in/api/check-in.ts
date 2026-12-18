@@ -7,6 +7,7 @@ import type {
   CheckInState,
   ResolvedCheckInToken,
 } from "../model/check-in";
+import { NetworkError } from "../../../shared/lib/network";
 
 export const CHECK_IN_PAGE_SIZE = 50;
 const REFETCH_INTERVAL_MS = 15_000;
@@ -31,8 +32,7 @@ export function buildCheckInsQueryOptions(
             headers: { Authorization: `Bearer ${token ?? ""}` },
           });
         },
-        catch: (error) =>
-          error instanceof Error ? error : new Error("受付状況を読み込めません", { cause: error }),
+        catch: (error) => new NetworkError(error),
       }),
       Result.andThen((response) => {
         if (!response.ok) return Result.fail(new Error("受付状況を読み込めません"));
@@ -42,10 +42,7 @@ export function buildCheckInsQueryOptions(
             const checkInPage: CheckInPage = await response.json();
             return checkInPage;
           },
-          catch: (error) =>
-            error instanceof Error
-              ? error
-              : new Error("受付状況を読み込めません", { cause: error }),
+          catch: (error) => new Error("受付状況を読み込めません", { cause: error }),
         });
       }),
     );
@@ -83,7 +80,7 @@ export function updateCheckIn(
             : { method: action === "check-in" ? "PUT" : "DELETE", headers: authorization },
         );
       },
-      catch: (error) => (error instanceof Error ? error : new Error(fallback, { cause: error })),
+      catch: (error) => new NetworkError(error),
     }),
     Result.andThen((response) => {
       const payload = Result.try({
@@ -91,7 +88,7 @@ export function updateCheckIn(
           const result: Partial<CheckInState> & { error?: string } = await response.json();
           return result;
         },
-        catch: (error) => (error instanceof Error ? error : new Error(fallback, { cause: error })),
+        catch: (error) => new Error(fallback, { cause: error }),
       });
 
       if (!response.ok) {
@@ -142,8 +139,7 @@ export function resolveCheckInToken(
           body: JSON.stringify({ token: checkInToken }),
         });
       },
-      catch: (error) =>
-        error instanceof Error ? error : new Error(RESOLVE_FALLBACK, { cause: error }),
+      catch: (error) => new NetworkError(error),
     }),
     Result.andThen((response) => {
       const payload = Result.try({
@@ -151,8 +147,7 @@ export function resolveCheckInToken(
           const result: Partial<ResolvedCheckInToken> & { error?: string } = await response.json();
           return result;
         },
-        catch: (error) =>
-          error instanceof Error ? error : new Error(RESOLVE_FALLBACK, { cause: error }),
+        catch: (error) => new Error(RESOLVE_FALLBACK, { cause: error }),
       });
 
       if (!response.ok) {

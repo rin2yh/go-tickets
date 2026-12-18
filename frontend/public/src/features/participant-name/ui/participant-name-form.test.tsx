@@ -83,10 +83,9 @@ describe("ParticipantNameForm", () => {
     {
       name: "network failure",
       response: async (): Promise<Response> => {
-        // oxlint-disable-next-line no-throw-literal
-        throw "offline";
+        throw new TypeError("Failed to fetch");
       },
-      message: "保存に失敗しました。通信環境を確認して再度お試しください",
+      message: "通信に失敗しました。接続を確かめて、もう一度お試しください",
     },
     {
       name: "forbidden",

@@ -1,4 +1,5 @@
 import { Result } from "@praha/byethrow";
+import { NetworkError } from "../../../shared/lib/network";
 
 export interface PublicTicketType {
   id: number;
@@ -25,8 +26,7 @@ export function fetchPublicEvents() {
   return Result.pipe(
     Result.try({
       try: () => fetch("/api/events", { cache: "no-store" }),
-      catch: (error) =>
-        error instanceof Error ? error : new Error("イベントを取得できません", { cause: error }),
+      catch: (error) => new NetworkError(error),
     }),
     Result.andThen((response) => {
       if (!response.ok) {
@@ -38,8 +38,7 @@ export function fetchPublicEvents() {
           const events: PublicEvent[] = await response.json();
           return events;
         },
-        catch: (error) =>
-          error instanceof Error ? error : new Error("イベントを取得できません", { cause: error }),
+        catch: (error) => new Error("イベントを取得できません", { cause: error }),
       });
     }),
   );
@@ -53,8 +52,7 @@ function loadPublicEvent(eventId: number) {
   return Result.pipe(
     Result.try({
       try: () => fetch(`/api/events/${eventId}`, { cache: "no-store" }),
-      catch: (error) =>
-        error instanceof Error ? error : new Error("イベントを取得できません", { cause: error }),
+      catch: (error) => new NetworkError(error),
     }),
     Result.andThen((response) => {
       if (!response.ok) {
@@ -66,8 +64,7 @@ function loadPublicEvent(eventId: number) {
           const event: PublicEvent = await response.json();
           return event;
         },
-        catch: (error) =>
-          error instanceof Error ? error : new Error("イベントを取得できません", { cause: error }),
+        catch: (error) => new Error("イベントを取得できません", { cause: error }),
       });
     }),
   );

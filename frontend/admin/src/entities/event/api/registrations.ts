@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { Result } from "@praha/byethrow";
+import { NetworkError } from "../../../shared/lib/network";
 
 interface RegistrationPage {
   items: { name: string; ticket_type_id: number; ticket_name: string; created_at: string }[];
@@ -26,8 +27,7 @@ export function buildRegistrationsQueryOptions(
             { headers: { Authorization: `Bearer ${token ?? ""}` } },
           );
         },
-        catch: (error) =>
-          error instanceof Error ? error : new Error("参加者を読み込めません", { cause: error }),
+        catch: (error) => new NetworkError(error),
       }),
       Result.andThen((response) => {
         if (!response.ok) return Result.fail(new Error("参加者を読み込めません"));
@@ -37,8 +37,7 @@ export function buildRegistrationsQueryOptions(
             const registrationPage: RegistrationPage = await response.json();
             return registrationPage;
           },
-          catch: (error) =>
-            error instanceof Error ? error : new Error("参加者を読み込めません", { cause: error }),
+          catch: (error) => new Error("参加者を読み込めません", { cause: error }),
         });
       }),
     );

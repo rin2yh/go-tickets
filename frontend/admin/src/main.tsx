@@ -6,6 +6,7 @@ import { routeTree } from "./routeTree.gen";
 import { Result } from "@praha/byethrow";
 // oxlint-disable-next-line import/no-unassigned-import
 import "@go-tickets/ui/styles.css";
+import { NetworkError } from "./shared/lib/network";
 
 const router = createRouter({
   routeTree,
@@ -29,8 +30,7 @@ async function start() {
   const config = await Result.pipe(
     Result.try({
       try: () => fetch("/api/auth/config"),
-      catch: (error) =>
-        error instanceof Error ? error : new Error("認証を初期化できません", { cause: error }),
+      catch: (error) => new NetworkError(error),
     }),
     Result.andThen((response) => {
       if (!response.ok) {
@@ -42,8 +42,7 @@ async function start() {
           const authConfig: { publishableKey: string } = await response.json();
           return authConfig;
         },
-        catch: (error) =>
-          error instanceof Error ? error : new Error("認証を初期化できません", { cause: error }),
+        catch: (error) => new Error("認証を初期化できません", { cause: error }),
       });
     }),
   );
