@@ -9,6 +9,7 @@ import {
   EventRequestError,
   saveEventChange,
 } from "./event";
+import { EventInputError } from "../model/event";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -153,6 +154,90 @@ describe("event API results", () => {
 
     expect(Result.isFailure(result)).toBe(true);
     if (Result.isFailure(result)) expect(result.error).toBeInstanceOf(SyntaxError);
+  });
+});
+
+function expectFieldError<T>(
+  result: Result.Result<T, Error>,
+  field: string | undefined,
+  message: string,
+) {
+  expect(Result.isFailure(result)).toBe(true);
+  if (!Result.isFailure(result)) return;
+  expect(result.error.message).toBe(message);
+  if (field) {
+    expect(result.error).toBeInstanceOf(EventInputError);
+    if (result.error instanceof EventInputError) expect(result.error.field).toBe(field);
+  } else {
+    expect(result.error).not.toBeInstanceOf(EventInputError);
+  }
+}
+
+describe("event API field errors", () => {
+  const draft = {
+    name: "Event",
+    description: "",
+    starts_at: null,
+    ends_at: null,
+    venue_name: null,
+    venue_address: null,
+    publication_status: "draft" as const,
+  };
+
+  it.each([
+    ["invalid_name", {}, "name", "イベント名は200文字以内で入力してください"],
+    ["description_required", {}, "description", "公開するイベントには説明が必要です"],
+    ["event_datetime_required", {}, "startsAt", "公開するイベントには開催開始日時が必要です"],
+    [
+      "event_datetime_required",
+      { starts_at: "2027-05-01T01:00:00.000Z" },
+      "endsAt",
+      "公開するイベントには開催終了日時が必要です",
+    ],
+    ["invalid_event_period", {}, "endsAt", "開催終了日時は開始日時より後にしてください"],
+    ["invalid_publication_status", {}, "publicationStatus", "公開状態を選択してください"],
+    ["forbidden", {}, undefined, "管理者権限がありません"],
+    ["event_incomplete", {}, undefined, "イベントを作成できません"],
+  ])("routes create error %s to field %s", async (code, override, field, message) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ error: code }, { status: 400 })),
+    );
+
+    expectFieldError(
+      await createEvent(async () => null, { ...draft, ...override }),
+      field,
+      message,
+    );
+  });
+
+  it.each([
+    ["event_datetime_required", { ends_at: "2027-05-01T09:00:00.000Z" }, "startsAt"],
+    ["invalid_publication_status", {}, "publicationStatus"],
+    ["ticket_registration_period_required", {}, undefined],
+    ["invalid_request", {}, undefined],
+  ])("routes update error %s to field %s", async (code, body, field) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ error: code }, { status: 400 })),
+    );
+
+    const result = await saveEventChange(async () => null, "/api/events/42", "PUT", body);
+
+    expect(Result.isFailure(result)).toBe(true);
+    if (Result.isFailure(result)) {
+      expect(result.error instanceof EventInputError ? result.error.field : undefined).toBe(field);
+    }
+  });
+
+  it("keeps network failures as form-level errors", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue("offline"));
+
+    expectFieldError(
+      await createEvent(async () => null, draft),
+      undefined,
+      "イベントを作成できません",
+    );
   });
 });
 

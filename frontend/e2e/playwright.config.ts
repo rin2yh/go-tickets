@@ -42,6 +42,11 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     {
+      name: "admin",
+      testMatch: /admin-event-form\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
       name: "mobile-chromium",
       testMatch: /public-event-mobile\.spec\.ts/,
       use: { ...devices["Pixel 7"] },

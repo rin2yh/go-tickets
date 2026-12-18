@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { Result } from "@praha/byethrow";
-import type { Event, EventInput, EventSummary } from "../model/event";
+import type { Event, EventField, EventInput, EventSummary } from "../model/event";
+import { EventInputError } from "../model/event";
 
 export function fetchEvents(getToken: () => Promise<string | null>) {
   return Result.pipe(
@@ -68,7 +69,9 @@ export function createEvent(getToken: () => Promise<string | null>, input: Event
         return Result.pipe(
           body,
           Result.orElse(() => Result.succeed({ error: undefined })),
-          Result.andThen((payload) => Result.fail(new Error(createErrorMessage(payload.error)))),
+          Result.andThen((payload) =>
+            Result.fail(inputError(createErrorMessage(payload.error, input))),
+          ),
         );
       }
 
@@ -83,16 +86,47 @@ export function createEvent(getToken: () => Promise<string | null>, input: Event
   );
 }
 
-function createErrorMessage(code?: string) {
+interface ErrorDetail {
+  field?: EventField;
+  message: string;
+}
+
+function inputError({ field, message }: ErrorDetail) {
+  return field ? new EventInputError(field, message) : new Error(message);
+}
+
+type EventBody = Record<string, string | number | null | undefined>;
+
+/** 項目に結び付くエラーコード。それ以外のコードは全体向けに出す。 */
+function fieldErrorDetail(code: string | undefined, body: EventBody): ErrorDetail | undefined {
+  switch (code) {
+    case "invalid_name":
+      return { field: "name", message: "イベント名は200文字以内で入力してください" };
+    case "description_required":
+      return { field: "description", message: "公開するイベントには説明が必要です" };
+    case "event_datetime_required":
+      return body.starts_at
+        ? { field: "endsAt", message: "公開するイベントには開催終了日時が必要です" }
+        : { field: "startsAt", message: "公開するイベントには開催開始日時が必要です" };
+    case "invalid_event_period":
+      return { field: "endsAt", message: "開催終了日時は開始日時より後にしてください" };
+    case "invalid_publication_status":
+      return { field: "publicationStatus", message: "公開状態を選択してください" };
+    default:
+      return undefined;
+  }
+}
+
+function createErrorMessage(code: string | undefined, input: EventInput): ErrorDetail {
   const messages: Record<string, string> = {
     forbidden: "管理者権限がありません",
-    invalid_name: "イベント名は200文字以内で入力してください",
-    description_required: "公開するイベントには説明が必要です",
-    event_datetime_required: "公開するイベントには開催開始・終了日時が必要です",
-    invalid_event_period: "開催終了日時は開始日時より後にしてください",
     invalid_datetime: "日時を正しく入力してください",
   };
-  return (code && messages[code]) || "イベントを作成できません";
+  return (
+    fieldErrorDetail(code, input) ?? {
+      message: (code && messages[code]) || "イベントを作成できません",
+    }
+  );
 }
 
 export class EventRequestError extends Error {
@@ -172,7 +206,7 @@ export function saveEventChange(
         return Result.pipe(
           payload,
           Result.orElse(() => Result.succeed({ error: undefined })),
-          Result.andThen((result) => Result.fail(new Error(saveErrorMessage(result.error)))),
+          Result.andThen((result) => Result.fail(inputError(saveErrorMessage(result.error, body)))),
         );
       }
 
@@ -184,20 +218,20 @@ export function saveEventChange(
   );
 }
 
-export function saveErrorMessage(code?: string) {
+export function saveErrorMessage(code: string | undefined, body: EventBody = {}): ErrorDetail {
   const messages: Record<string, string> = {
     forbidden: "管理者権限がありません",
     capacity_below_reserved_or_invalid_event: "申込済み数を下回る定員には変更できません",
-    invalid_event_period: "開催終了日時は開始日時より後にしてください",
     invalid_datetime: "日時を正しく入力してください",
-    description_required: "公開するイベントには説明が必要です",
-    event_datetime_required: "公開するイベントには開催開始・終了日時が必要です",
-    invalid_publication_status: "公開状態を選択してください",
     invalid_ticket_type: "チケット名・定員・受付期間を確認してください",
     ticket_registration_period_required: "公開前に各チケットの受付開始・終了日時を設定してください",
     invalid_registration_period: "受付終了日時は受付開始日時より後にしてください",
   };
-  return (code && messages[code]) || "保存できませんでした";
+  return (
+    fieldErrorDetail(code, body) ?? {
+      message: (code && messages[code]) || "保存できませんでした",
+    }
+  );
 }
 
 export function deleteEvent(getToken: () => Promise<string | null>, eventId: number) {
