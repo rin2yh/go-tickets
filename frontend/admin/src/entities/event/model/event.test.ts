@@ -11,6 +11,11 @@ const draft: EventInput = {
   publication_status: "draft",
 };
 
+/** 絵文字と日本語を交互に並べた n 文字。UTF-16 の長さでは上限と食い違う。 */
+function mixed(n: number) {
+  return [..."😀あ".repeat(Math.ceil(n / 2))].slice(0, n).join("");
+}
+
 describe("validateEventInput", () => {
   it("accepts a draft with only a name", () => {
     expect(validateEventInput(draft)).toEqual({});
@@ -36,6 +41,24 @@ describe("validateEventInput", () => {
   it("rejects a name of 201 characters including surrogate pairs", () => {
     expect(validateEventInput({ ...draft, name: "😀".repeat(201) })).toEqual({
       name: "イベント名は200文字以内で入力してください",
+    });
+  });
+
+  it.each([
+    ["description", "description", 10000, "イベント説明は10,000文字以内で入力してください"],
+    ["venue_name", "venueName", 200, "会場名は200文字以内で入力してください"],
+    ["venue_address", "venueAddress", 200, "会場住所は200文字以内で入力してください"],
+  ] as const)(
+    "%s は %i 文字まで通し、1 文字超えると項目のエラーにする",
+    (key, field, max, message) => {
+      expect(validateEventInput({ ...draft, [key]: mixed(max) })).toEqual({});
+      expect(validateEventInput({ ...draft, [key]: mixed(max + 1) })).toEqual({ [field]: message });
+    },
+  );
+
+  it("前後の空白も文字数に数える", () => {
+    expect(validateEventInput({ ...draft, venue_name: ` ${mixed(199)} ` })).toEqual({
+      venueName: "会場名は200文字以内で入力してください",
     });
   });
 

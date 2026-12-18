@@ -160,6 +160,9 @@ func (b eventBody) input() (EventInput, string) {
 	if name == "" || utf8.RuneCountInString(name) > 200 {
 		return EventInput{}, "invalid_name"
 	}
+	if code := b.textLengthError(); code != "" {
+		return EventInput{}, code
+	}
 	status := b.PublicationStatus
 	if status == "" {
 		status = "draft"
@@ -178,6 +181,25 @@ func (b eventBody) input() (EventInput, string) {
 	}
 	return EventInput{Name: name, Description: b.Description, StartsAt: b.StartsAt, EndsAt: b.EndsAt, VenueName: b.VenueName, VenueAddress: b.VenueAddress, PublicationStatus: status}, ""
 }
+// 説明・会場の上限（文字数）。保存する値と同じく trim せずに数える。上限を超える既存の行は、更新するときだけ拒む。
+const (
+	descriptionMaxRunes = 10000
+	venueMaxRunes       = 200
+)
+
+func (b eventBody) textLengthError() string {
+	if utf8.RuneCountInString(b.Description) > descriptionMaxRunes {
+		return "invalid_description"
+	}
+	if b.VenueName != nil && utf8.RuneCountInString(*b.VenueName) > venueMaxRunes {
+		return "invalid_venue_name"
+	}
+	if b.VenueAddress != nil && utf8.RuneCountInString(*b.VenueAddress) > venueMaxRunes {
+		return "invalid_venue_address"
+	}
+	return ""
+}
+
 func validTimestamp(value *string) bool {
 	if value == nil {
 		return true

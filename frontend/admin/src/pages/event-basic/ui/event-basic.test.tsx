@@ -97,6 +97,20 @@ describe("イベント基本情報のエラー表示", () => {
     expect(screen.getByLabelText("開催終了日時（JST）").getAttribute("aria-invalid")).toBe("true");
   });
 
+  it("会場住所が上限を超えたら、送信せずに会場住所の項目の下へ出す", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => Response.json(event));
+    vi.stubGlobal("fetch", fetchMock);
+    await renderEventPage();
+    fireEvent.change(await screen.findByLabelText("会場住所"), {
+      target: { value: "東京😀".repeat(67) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "イベントを保存" }));
+
+    expectFieldError("会場住所", "会場住所は200文字以内で入力してください");
+    expect(formAlert()).toBeNull();
+    expect(fetchMock.mock.calls.every(([input]) => input === "/api/admin/events/42")).toBe(true);
+  });
+
   it.each([
     ["invalid_event_period", "開催終了日時（JST）", "開催終了日時は開始日時より後にしてください"],
     ["invalid_publication_status", "公開状態", "公開状態を選択してください"],

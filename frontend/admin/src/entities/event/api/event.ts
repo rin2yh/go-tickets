@@ -116,7 +116,20 @@ function fieldErrorDetail(code: string | undefined, body: EventBody): ErrorDetai
     case "invalid_publication_status":
       return { fields: ["publicationStatus"], message: "公開状態を選択してください" };
     default:
-      return ticketFieldErrorDetail(code);
+      return textLengthErrorDetail(code) ?? ticketFieldErrorDetail(code);
+  }
+}
+
+function textLengthErrorDetail(code: string | undefined): ErrorDetail | undefined {
+  switch (code) {
+    case "invalid_description":
+      return { fields: ["description"], message: "イベント説明は10,000文字以内で入力してください" };
+    case "invalid_venue_name":
+      return { fields: ["venueName"], message: "会場名は200文字以内で入力してください" };
+    case "invalid_venue_address":
+      return { fields: ["venueAddress"], message: "会場住所は200文字以内で入力してください" };
+    default:
+      return undefined;
   }
 }
 
