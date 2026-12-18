@@ -10,7 +10,6 @@ paths:
 - `entities/event/` にイベント・チケット・参加者のモデル、API、Query 定義、イベントコンテキストを置く。
 - `entities/check-in/` にチェックイン（受付）のモデル、API、Query 定義を置く。
 - 認証トークンの取得関数は API の呼び出し元から渡す。
-- 依存の境界は `.dependency-cruiser.mjs` で検査する。層の向きは app（`main.tsx`・`routes/`・`app/`）→ `pages` → `widgets` → `features` → `entities` → `shared`。別 slice へは `index.ts` だけを import し、同じ層の別 slice へは import しない。テストと `test/` は `test/` と `routeTree.gen.ts` にも依存してよい。
 - 計算された dynamic import は追加しない。dependency-cruiser で依存を解析できないため、静的に解析できる import を使う。
 - URL の検証・ルート状態の解釈・リダイレクト・Outlet は `routes/` に置く。
 - Shared に業務モデル・画面固有の処理を置かない。
