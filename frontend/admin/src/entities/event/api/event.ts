@@ -90,7 +90,8 @@ function createErrorMessage(code?: string) {
     description_required: "公開するイベントには説明が必要です",
     event_datetime_required: "公開するイベントには開催開始・終了日時が必要です",
     invalid_event_period: "開催終了日時は開始日時より後にしてください",
-    invalid_datetime: "日時を正しく入力してください",
+    invalid_starts_at: "開催開始日時を正しく入力してください",
+    invalid_ends_at: "開催終了日時を正しく入力してください",
   };
   return (code && messages[code]) || "イベントを作成できません";
 }
@@ -189,11 +190,14 @@ export function saveErrorMessage(code?: string) {
     forbidden: "管理者権限がありません",
     capacity_below_reserved_or_invalid_event: "申込済み数を下回る定員には変更できません",
     invalid_event_period: "開催終了日時は開始日時より後にしてください",
-    invalid_datetime: "日時を正しく入力してください",
+    invalid_starts_at: "開催開始日時を正しく入力してください",
+    invalid_ends_at: "開催終了日時を正しく入力してください",
     description_required: "公開するイベントには説明が必要です",
     event_datetime_required: "公開するイベントには開催開始・終了日時が必要です",
     invalid_publication_status: "公開状態を選択してください",
-    invalid_ticket_type: "チケット名・定員・受付期間を確認してください",
+    invalid_ticket_name: "チケット名は1〜200文字で入力してください",
+    invalid_capacity: "定員は0以上で入力してください",
+    invalid_registration_datetime: "受付開始・終了日時を正しく入力してください",
     ticket_registration_period_required: "公開前に各チケットの受付開始・終了日時を設定してください",
     invalid_registration_period: "受付終了日時は受付開始日時より後にしてください",
   };
