@@ -42,6 +42,8 @@ type Registration struct {
 	EventName    string `json:"event_name"`
 	TicketName   string `json:"ticket_name"`
 	Status       string `json:"status"`
+	// CheckedInAt is when the registration was checked in, or null before check-in.
+	CheckedInAt *string `json:"checked_in_at"`
 }
 
 type AdminRegistration struct {
