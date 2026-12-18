@@ -231,18 +231,29 @@ describe("チケット種別の削除", () => {
     );
   });
 
-  it("申込がある種別は削除ボタンを無効にして理由を表示する", async () => {
+  it.each([
+    [
+      "申込がある種別",
+      { ...event, ticket_types: [{ ...ticket, registration_count: 2 }] },
+      "申込（取消済みを含む）があるため削除できません",
+    ],
+    [
+      "公開中のイベントの最後の種別",
+      { ...event, publication_status: "published", ticket_types: [ticket] },
+      "公開中のイベントの最後のチケット種別は削除できません。下書きに戻してから削除してください",
+    ],
+  ])("%sは削除ボタンを押せなくし、理由をボタンの下に出す", async (_, detail, reason) => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        Response.json({ ...event, ticket_types: [{ ...ticket, registration_count: 2 }] }),
-      ),
+      vi.fn(async () => Response.json(detail)),
     );
     await renderEventPage("/events/42/tickets");
-    fireEvent.click(await screen.findByRole("button", { name: "削除" }));
-    const dialog = await screen.findByRole("alertdialog");
-    expect(dialog.textContent).toContain("申込（取消済みを含む）があるため削除できません");
-    expect(screen.getByRole("button", { name: "削除する" }).hasAttribute("disabled")).toBe(true);
+    const button = await screen.findByRole("button", { name: "削除" });
+
+    expect(button.hasAttribute("disabled")).toBe(true);
+    const description = document.getElementById(button.getAttribute("aria-describedby") ?? "");
+    expect(description?.textContent).toBe(reason);
+    expect(description?.tagName).toBe("P");
   });
 
   it("サーバーが拒否した理由を表示する", async () => {
