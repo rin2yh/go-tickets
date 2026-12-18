@@ -45,17 +45,21 @@ type EventInput struct {
 	PublicationStatus string
 }
 
+// mimic v0.1.1 は -o で interface と同じディレクトリに出すと、-pkg event_test でも出力先を event と
+// 見なして event.Event などの修飾を落とすため、標準出力をリダイレクトする。mimic の版を上げるときに見直す。
+//go:generate sh -c "go tool mimic gen -pkg event_test . Query Command > mock_gen_test.go"
+
 type Query interface {
-	Events(context.Context) ([]Event, error)
-	Event(context.Context, int64) (Event, error)
-	AdminEvents(context.Context) ([]Event, error)
-	AdminEvent(context.Context, int64) (Event, error)
+	Events(ctx context.Context) ([]Event, error)
+	Event(ctx context.Context, id int64) (Event, error)
+	AdminEvents(ctx context.Context) ([]Event, error)
+	AdminEvent(ctx context.Context, id int64) (Event, error)
 }
 
 type Command interface {
-	CreateEvent(context.Context, EventInput) (int64, error)
-	UpdateEvent(context.Context, int64, EventInput) error
-	DeleteEvent(context.Context, int64) error
+	CreateEvent(ctx context.Context, input EventInput) (int64, error)
+	UpdateEvent(ctx context.Context, id int64, input EventInput) error
+	DeleteEvent(ctx context.Context, id int64) error
 }
 
 type SQLQuery struct{ DB *sql.DB }
