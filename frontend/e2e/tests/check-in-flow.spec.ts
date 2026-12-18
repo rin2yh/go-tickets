@@ -74,6 +74,17 @@ test("participant shows a check-in QR and staff checks them in on Admin", async 
     });
 
     await checkIn.qrModeButton.click();
+    // エラー文言は Alert に文字を直接入れて表示するため、1文字ずつ折り返して縦書きにならないことも確かめる。
+    await checkIn.lookUp("not-a-registered-check-in-code");
+    const notFound = adminPage
+      .getByRole("alert")
+      .filter({ hasText: "QRコードが見つかりません。内容を確かめて読み取り直してください" });
+    await expect(notFound).toBeVisible();
+    const notFoundBox = await notFound.boundingBox();
+    expect(notFoundBox?.width).toBeGreaterThan(200);
+    // text-sm の行の高さ 20px の 3 行分。縦書きになると文字数ぶんの高さになる。
+    expect(notFoundBox?.height).toBeLessThan(60);
+
     await checkIn.lookUp(manualCode);
     await expect(checkIn.confirmPanel.getByText(participantName)).toBeVisible();
     await expect(checkIn.confirmPanel.getByText(checkInTicket)).toBeVisible();
