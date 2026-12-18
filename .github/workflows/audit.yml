@@ -1,0 +1,77 @@
+name: Dependency audit
+
+# Advisories are published after dependencies are merged, so audit main daily and
+# report failures in an issue instead of failing unrelated pull requests.
+on:
+  schedule:
+    - cron: '17 0 * * *'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+  pull_request:
+    paths:
+      - .github/workflows/audit.yml
+
+jobs:
+  frontend:
+    name: Scheduled audit frontend
+    runs-on: &ubuntu ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 26.7.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.5.1
+      - run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      - run: pnpm audit --audit-level=high
+        working-directory: frontend
+
+  backend:
+    name: Scheduled audit Go
+    runs-on: *ubuntu
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: backend/go.mod
+      - name: Run govulncheck
+        working-directory: backend
+        run: |
+          go tool govulncheck ./...
+          # `go tool` would build govulncheck itself for js/wasm, so run the
+          # native binary and switch only the target for the Worker entrypoints.
+          GOOS=js GOARCH=wasm "$(go tool -n govulncheck)" ./cmd/...
+
+  report:
+    name: Report audit failure
+    needs: [frontend, backend]
+    if: failure() && github.event_name != 'pull_request'
+    runs-on: *ubuntu
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the audit issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TITLE: 依存の脆弱性監査が失敗しています
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          number=$(gh issue list --repo "$REPOSITORY" --state open --search "$TITLE in:title" --json number,title --jq '[.[] | select(.title == env.TITLE)][0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$REPOSITORY" --body "監査が再び失敗しました: $RUN_URL"
+          else
+            gh issue create --repo "$REPOSITORY" --title "$TITLE" --body "依存の脆弱性監査（.github/workflows/audit.yml）が失敗しました。
+
+          - 実行結果: $RUN_URL
+          - 対応したら、この Issue を閉じてください。次に失敗したときは新しい Issue が作られます。"
+          fi
