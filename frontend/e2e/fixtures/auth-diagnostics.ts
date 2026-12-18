@@ -3,6 +3,8 @@ import type { BrowserContext, Response, TestInfo } from "@playwright/test";
 
 // 401 の原因を後から追うための記録。トークン本体やシークレットは残さず、検証に使う claim だけを残す。
 // 記録はテストの合否に影響させない。どの段で失敗しても、その記録を諦めて理由を skipped に残し、テストは続ける。
+// skipped には段の名前とエラーの name だけを残す。message は URL の query や Authorization の値、
+// JWT を含みうるので残さない（伏せる方式は伏せ漏れがありうるため取らない）。
 
 interface TokenClaims {
   sid?: string;
@@ -155,7 +157,7 @@ export async function recordAuthDiagnostics(
     try {
       return await task();
     } catch (error) {
-      skipped.push(`${what}: ${error instanceof Error ? error.message : String(error)}`);
+      skipped.push(`${what}: ${error instanceof Error ? error.name : typeof error}`);
       return undefined;
     }
   };
