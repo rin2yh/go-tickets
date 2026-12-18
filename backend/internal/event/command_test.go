@@ -109,3 +109,54 @@ func eventRows(t *testing.T, db *sql.DB, id int64) (events, tickets int) {
 	}
 	return events, tickets
 }
+
+// TestCreatePublishedEvent は、公開状態を指定した作成でその状態を保存することを確かめる（空のときだけ下書きにする）。
+// 公開での作成は API が入力で拒むが、SQLCommand は渡された状態をそのまま書く。
+func TestCreatePublishedEvent(t *testing.T) {
+	db := store.NewDB(t)
+	ctx := context.Background()
+	start, end := "2099-01-01T00:00:00Z", "2099-01-02T00:00:00Z"
+	id, err := (event.SQLCommand{DB: db}).CreateEvent(ctx, event.EventInput{Name: "Event", Description: "Details", StartsAt: &start, EndsAt: &end, PublicationStatus: "published"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := (event.SQLQuery{DB: db}).AdminEvent(ctx, id); err != nil || got.PublicationStatus != "published" {
+		t.Fatalf("created event = %#v, %v", got, err)
+	}
+}
+
+// TestUpdateEventDefaultsToDraft は、公開状態を空で更新すると下書きに戻すことを確かめる。
+func TestUpdateEventDefaultsToDraft(t *testing.T) {
+	db := seededDB(t, "")
+	ctx := context.Background()
+	if err := (event.SQLCommand{DB: db}).UpdateEvent(ctx, 1, event.EventInput{Name: "Later"}); err != nil {
+		t.Fatal(err)
+	}
+	assertStoredStatus(t, db, "1", "draft")
+}
+
+// TestCommandDatabaseErrors は、DB の失敗を、見つからない・公開済み・申込ありのどれとも取り違えずに返すことを確かめる。
+func TestCommandDatabaseErrors(t *testing.T) {
+	db := store.NewDB(t)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	command, ctx := event.SQLCommand{DB: db}, context.Background()
+	if id, err := command.CreateEvent(ctx, event.EventInput{Name: "Event"}); err == nil || id != 0 {
+		t.Fatalf("CreateEvent() = %d, %v; want 0 and an error", id, err)
+	}
+	known := []error{event.ErrNotFound, event.ErrPublished, event.ErrHasRegistrations}
+	for name, err := range map[string]error{
+		"UpdateEvent": command.UpdateEvent(ctx, 1, event.EventInput{Name: "Event"}),
+		"DeleteEvent": command.DeleteEvent(ctx, 1),
+	} {
+		if err == nil {
+			t.Fatalf("%s() error = nil", name)
+		}
+		for _, k := range known {
+			if errors.Is(err, k) {
+				t.Fatalf("%s() error = %v; want a database error, not %v", name, err, k)
+			}
+		}
+	}
+}

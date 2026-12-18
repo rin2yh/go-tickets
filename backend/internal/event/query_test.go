@@ -23,12 +23,6 @@ func TestEvents(t *testing.T) {
 		{ID: 2, Name: "Earlier", Description: "Description", StartsAt: &start, EndsAt: &end, PublicationStatus: "published", TicketTypes: []event.TicketType{{ID: 21, Name: "General", Capacity: 1, Reserved: 1, RegistrationStartsAt: &regStart, RegistrationEndsAt: &regEnd}, {ID: 30, Name: "No registrations", Capacity: 0, Reserved: 0, RegistrationStartsAt: &regStart, RegistrationEndsAt: &regEnd}}},
 		{ID: 3, Name: "Empty", Description: "Description", StartsAt: &start, EndsAt: &end, PublicationStatus: "published", TicketTypes: []event.TicketType{}},
 	}
-	t.Run("Events returns published events and ticket types", func(t *testing.T) {
-		got, err := query.Events(ctx)
-		if err != nil || !reflect.DeepEqual(got, want) {
-			t.Fatalf("Events() = %#v, %v; want %#v", got, err, want)
-		}
-	})
 	t.Run("Event omits registration counts for the public", func(t *testing.T) {
 		got, err := query.Event(ctx, 1)
 		if err != nil {
@@ -51,6 +45,13 @@ func TestEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 下書きを足したあとでも、公開の一覧は公開中のイベントだけを返す。
+	t.Run("Events returns published events and ticket types", func(t *testing.T) {
+		got, err := query.Events(ctx)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("Events() = %#v, %v; want %#v", got, err, want)
+		}
+	})
 	t.Run("AdminEvents includes drafts", func(t *testing.T) {
 		got, err := query.AdminEvents(ctx)
 		if err != nil || len(got) != len(want)+1 || got[len(got)-1].ID != draftID {
@@ -84,5 +85,20 @@ func TestEvents(t *testing.T) {
 	})
 	if _, err := query.Event(ctx, draftID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("public draft lookup error = %v", err)
+	}
+}
+
+// TestQueryDatabaseErrors は、DB の失敗を、見つからない（sql.ErrNoRows）と取り違えずに返すことを確かめる。
+func TestQueryDatabaseErrors(t *testing.T) {
+	db := store.NewDB(t)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	query, ctx := event.SQLQuery{DB: db}, context.Background()
+	if got, err := query.Events(ctx); err == nil || got != nil {
+		t.Fatalf("Events() = %#v, %v; want an error", got, err)
+	}
+	if _, err := query.Event(ctx, 1); err == nil || errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("Event() error = %v; want a database error", err)
 	}
 }
