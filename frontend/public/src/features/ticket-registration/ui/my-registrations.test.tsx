@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { encode } from "uqr";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { MyRegistrations } from "./my-registrations";
 
 vi.mock("@clerk/react", () => ({
@@ -11,6 +11,15 @@ vi.mock("@clerk/react", () => ({
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+// jsdom での role の照会は、ファイルで最初の 1 回だけが重い（要素の見え方を getComputedStyle で初めて
+// 調べるため、高負荷では 1 回で 1〜2 秒かかる）。どのテストが最初になってもその時間を負わないよう、
+// テストの外で先に一度払っておく。テストの timeout を延ばす代わりではなく、各テストの時間は変えない。
+beforeAll(() => {
+  render(<button type="button">準備</button>);
+  screen.getByRole("button", { name: "準備" });
+  cleanup();
 });
 
 function renderList() {
@@ -88,7 +97,8 @@ describe("自分の申込一覧", () => {
     ).toBeTruthy();
     expect(screen.queryByText("history unavailable")).toBeNull();
     expect(screen.queryByText("申込済みのチケットはありません。")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+    // 前のテストと同じく、ボタンは文字とタグで探す（role の照会の立ち上がりの重さを避ける）。
+    fireEvent.click(screen.getByText("再試行", { selector: "button" }));
     expect(await screen.findByText("申込済みのチケットはありません。")).toBeTruthy();
     expect(historyRequests).toBe(2);
   });
