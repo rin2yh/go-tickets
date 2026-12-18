@@ -159,15 +159,15 @@ describe("event API results", () => {
 
 function expectFieldError<T>(
   result: Result.Result<T, Error>,
-  field: string | undefined,
+  fields: readonly string[] | undefined,
   message: string,
 ) {
   expect(Result.isFailure(result)).toBe(true);
   if (!Result.isFailure(result)) return;
   expect(result.error.message).toBe(message);
-  if (field) {
+  if (fields) {
     expect(result.error).toBeInstanceOf(EventInputError);
-    if (result.error instanceof EventInputError) expect(result.error.field).toBe(field);
+    if (result.error instanceof EventInputError) expect(result.error.fields).toEqual(fields);
   } else {
     expect(result.error).not.toBeInstanceOf(EventInputError);
   }
@@ -183,22 +183,38 @@ describe("event API field errors", () => {
     venue_address: null,
     publication_status: "draft" as const,
   };
+  const start = "2027-05-01T01:00:00.000Z";
+  const end = "2027-05-01T09:00:00.000Z";
 
   it.each([
-    ["invalid_name", {}, "name", "イベント名は200文字以内で入力してください"],
-    ["description_required", {}, "description", "公開するイベントには説明が必要です"],
-    ["event_datetime_required", {}, "startsAt", "公開するイベントには開催開始日時が必要です"],
+    ["invalid_name", {}, ["name"], "イベント名は200文字以内で入力してください"],
+    ["description_required", {}, ["description"], "公開するイベントには説明が必要です"],
     [
       "event_datetime_required",
-      { starts_at: "2027-05-01T01:00:00.000Z" },
-      "endsAt",
+      {},
+      ["startsAt", "endsAt"],
+      "公開するイベントには開催開始・終了日時が必要です",
+    ],
+    [
+      "event_datetime_required",
+      { ends_at: end },
+      ["startsAt"],
+      "公開するイベントには開催開始日時が必要です",
+    ],
+    [
+      "event_datetime_required",
+      { starts_at: start },
+      ["endsAt"],
       "公開するイベントには開催終了日時が必要です",
     ],
-    ["invalid_event_period", {}, "endsAt", "開催終了日時は開始日時より後にしてください"],
-    ["invalid_publication_status", {}, "publicationStatus", "公開状態を選択してください"],
+    ["invalid_starts_at", {}, ["startsAt"], "開催開始日時を正しく入力してください"],
+    ["invalid_ends_at", {}, ["endsAt"], "開催終了日時を正しく入力してください"],
+    ["invalid_event_period", {}, ["endsAt"], "開催終了日時は開始日時より後にしてください"],
+    ["invalid_publication_status", {}, ["publicationStatus"], "公開状態を選択してください"],
     ["forbidden", {}, undefined, "管理者権限がありません"],
     ["event_incomplete", {}, undefined, "イベントを作成できません"],
-  ])("routes create error %s to field %s", async (code, override, field, message) => {
+    ["invalid_datetime", {}, undefined, "イベントを作成できません"],
+  ])("routes create error %s with %j to %j", async (code, override, fields, message) => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(Response.json({ error: code }, { status: 400 })),
@@ -206,28 +222,40 @@ describe("event API field errors", () => {
 
     expectFieldError(
       await createEvent(async () => null, { ...draft, ...override }),
-      field,
+      fields,
       message,
     );
   });
 
   it.each([
-    ["event_datetime_required", { ends_at: "2027-05-01T09:00:00.000Z" }, "startsAt"],
-    ["invalid_publication_status", {}, "publicationStatus"],
-    ["ticket_registration_period_required", {}, undefined],
-    ["invalid_request", {}, undefined],
-  ])("routes update error %s to field %s", async (code, body, field) => {
+    [
+      "event_datetime_required",
+      { ends_at: end },
+      ["startsAt"],
+      "公開するイベントには開催開始日時が必要です",
+    ],
+    ["invalid_ends_at", {}, ["endsAt"], "開催終了日時を正しく入力してください"],
+    ["invalid_publication_status", {}, ["publicationStatus"], "公開状態を選択してください"],
+    [
+      "ticket_registration_period_required",
+      {},
+      undefined,
+      "公開前に各チケットの受付開始・終了日時を設定してください",
+    ],
+    ["invalid_ticket_name", {}, undefined, "チケット名は1〜200文字で入力してください"],
+    ["invalid_ticket_type", {}, undefined, "保存できませんでした"],
+    ["invalid_request", {}, undefined, "保存できませんでした"],
+  ])("routes update error %s with %j to %j", async (code, body, fields, message) => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(Response.json({ error: code }, { status: 400 })),
     );
 
-    const result = await saveEventChange(async () => null, "/api/events/42", "PUT", body);
-
-    expect(Result.isFailure(result)).toBe(true);
-    if (Result.isFailure(result)) {
-      expect(result.error instanceof EventInputError ? result.error.field : undefined).toBe(field);
-    }
+    expectFieldError(
+      await saveEventChange(async () => null, "/api/events/42", "PUT", body),
+      fields,
+      message,
+    );
   });
 
   it("keeps network failures as form-level errors", async () => {

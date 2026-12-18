@@ -1,7 +1,7 @@
 [tools]
 go = "1.27.5"
 golangci-lint = "2.16.0"
-node = "26.7.0"
+node = "26.15.1"
 pnpm = "11.5.1"
 "npm:wrangler" = "4.176.0"
 

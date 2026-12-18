@@ -327,6 +327,41 @@ func TestAdminDeleteHandlers(t *testing.T) {
 	})
 }
 
+func TestTicketTypeInputErrorCodes(t *testing.T) {
+	type input struct{ body string }
+	type want struct{ code string }
+	cases := []testx.Case[input, want]{
+		testx.NewCase("empty name", input{`{"name":" ","capacity":1}`}, want{"invalid_ticket_name"}),
+		testx.NewCase("name too long", input{`{"name":"` + strings.Repeat("n", 201) + `","capacity":1}`}, want{"invalid_ticket_name"}),
+		testx.NewCase("negative capacity", input{`{"name":"General","capacity":-1}`}, want{"invalid_capacity"}),
+		testx.NewCase("malformed registration start", input{`{"name":"General","capacity":1,"registration_starts_at":"tomorrow"}`}, want{"invalid_registration_datetime"}),
+		testx.NewCase("non UTC registration end", input{`{"name":"General","capacity":1,"registration_ends_at":"2027-01-01T00:00:00+09:00"}`}, want{"invalid_registration_datetime"}),
+		testx.NewCase("registration end not after start", input{`{"name":"General","capacity":1,"registration_starts_at":"2027-01-02T00:00:00Z","registration_ends_at":"2027-01-01T00:00:00Z"}`}, want{"invalid_registration_period"}),
+		testx.NewCase("name is checked before capacity", input{`{"name":"","capacity":-1}`}, want{"invalid_ticket_name"}),
+		testx.NewCase("capacity is checked before datetime", input{`{"name":"General","capacity":-1,"registration_starts_at":"tomorrow"}`}, want{"invalid_capacity"}),
+	}
+	for _, target := range []struct{ method, path string }{
+		{http.MethodPost, "/api/events/1/ticket-types"},
+		{http.MethodPut, "/api/ticket-types/1"},
+	} {
+		t.Run(target.method, func(t *testing.T) {
+			testx.NewTable[input, want](t, cases...).Run(func(t *testing.T, in input, want want) {
+				req := httptest.NewRequest(target.method, target.path, strings.NewReader(in.body))
+				req.Header.Set("X-Test-Authenticated-User", "user_admin")
+				w := httptest.NewRecorder()
+				testAdminMux(&fakeStore{admin: true}).ServeHTTP(w, req)
+				if w.Code != http.StatusBadRequest {
+					t.Fatalf("status = %d, want 400: %s", w.Code, w.Body.String())
+				}
+				var body struct{ Error string }
+				if err := json.NewDecoder(w.Body).Decode(&body); err != nil || body.Error != want.code {
+					t.Fatalf("code = %q (%v), want %q", body.Error, err, want.code)
+				}
+			})
+		})
+	}
+}
+
 func TestRegistrationListDatabaseError(t *testing.T) {
 	store := &fakeStore{registrationsErr: errors.New("db")}
 	req := httptest.NewRequest(http.MethodGet, "/api/registrations", nil)

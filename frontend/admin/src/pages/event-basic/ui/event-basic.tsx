@@ -291,7 +291,8 @@ function useBasicInformation(eventId: string) {
     mutationFn: async (body: EventInput) =>
       Result.unwrap(await saveEventChange(getToken, `/api/events/${event.id}`, "PUT", body)),
     onError: (error) => {
-      if (error instanceof EventInputError) setFieldErrors({ [error.field]: error.message });
+      if (error instanceof EventInputError)
+        setFieldErrors(Object.fromEntries(error.fields.map((field) => [field, error.message])));
       else setFormError(error.message);
     },
     onSuccess: async () => {
