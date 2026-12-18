@@ -43,6 +43,11 @@ describe("ParticipantNameForm", () => {
       value: "あ".repeat(101),
       message: "参加者名は100文字以内で入力してください",
     },
+    {
+      name: "101 emoji",
+      value: "😀".repeat(101),
+      message: "参加者名は100文字以内で入力してください",
+    },
   ])("shows a field error for $name input without calling the API", ({ value, message }) => {
     const fetchMock = stubFetch(async () => Response.json({ name: "unused" }));
     const { input, submit } = renderForm();
@@ -58,7 +63,8 @@ describe("ParticipantNameForm", () => {
     const { input, submit } = renderForm();
 
     expect(submit.hasAttribute("disabled")).toBe(false);
-    expect(input.getAttribute("maxlength")).toBe("100");
+    // ブラウザの maxLength は UTF-16 で数えるので付けず、送信前の検証で上限を見る。
+    expect(input.hasAttribute("maxlength")).toBe(false);
   });
 
   it("shows invalid_name under the field and not as a form alert", async () => {

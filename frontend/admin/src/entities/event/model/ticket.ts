@@ -27,7 +27,8 @@ export function validateTicketInput(input: TicketTypeInput, reserved = 0): Ticke
   const errors: TicketFieldErrors = {};
   const name = input.name.trim();
   if (name === "") errors.name = "種別名を入力してください";
-  else if (name.length > TICKET_NAME_MAX_LENGTH)
+  // backend と同じく、UTF-16 の長さではなく文字（コードポイント）の数で数える。
+  else if ([...name].length > TICKET_NAME_MAX_LENGTH)
     errors.name = `種別名は${TICKET_NAME_MAX_LENGTH}文字以内で入力してください`;
   if (!Number.isInteger(input.capacity) || input.capacity < 0)
     errors.capacity = "定員は0以上の整数で入力してください";

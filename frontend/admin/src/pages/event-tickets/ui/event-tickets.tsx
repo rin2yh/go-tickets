@@ -32,7 +32,6 @@ import {
   type TicketFieldErrors,
   type TicketType,
   type TicketTypeInput,
-  TICKET_NAME_MAX_LENGTH,
   TicketInputError,
   buildEventQueryOptions,
   deleteErrorMessage,
@@ -336,7 +335,6 @@ function TicketEditor({
                 aria-invalid={Boolean(errors.fields.name)}
                 aria-describedby={`${id("name")}-error`}
                 value={value.name}
-                maxLength={TICKET_NAME_MAX_LENGTH}
                 required
                 onChange={(e) => onChange({ ...value, name: e.target.value }, "name")}
               />
@@ -493,7 +491,6 @@ function NewTicketForm({
               aria-invalid={Boolean(errors.fields.name)}
               aria-describedby="new-ticket-name-error"
               value={value.name}
-              maxLength={TICKET_NAME_MAX_LENGTH}
               required
               onChange={(e) => onChange({ ...value, name: e.target.value }, "name")}
             />

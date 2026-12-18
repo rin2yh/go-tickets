@@ -24,6 +24,21 @@ describe("validateEventInput", () => {
     expect(validateEventInput({ ...draft, name })).toEqual({ name: message });
   });
 
+  // 絵文字（サロゲートペア）は UTF-16 では 2 つと数えるが、backend と同じく 1 文字と数える。
+  it.each([
+    ["200 emoji", "😀".repeat(200)],
+    ["200 mixed characters", "あ😀a".repeat(66) + "𠮷𠮷"],
+  ])("accepts a name of exactly 200 characters: %s", (_, name) => {
+    expect([...name]).toHaveLength(200);
+    expect(validateEventInput({ ...draft, name })).toEqual({});
+  });
+
+  it("rejects a name of 201 characters including surrogate pairs", () => {
+    expect(validateEventInput({ ...draft, name: "😀".repeat(201) })).toEqual({
+      name: "イベント名は200文字以内で入力してください",
+    });
+  });
+
   it("requires a description and both datetimes when publishing", () => {
     expect(
       validateEventInput({ ...draft, description: " ", publication_status: "published" }),

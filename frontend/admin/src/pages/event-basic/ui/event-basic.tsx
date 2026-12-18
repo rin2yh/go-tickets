@@ -33,7 +33,6 @@ import {
   buildEventsQueryOptions,
   deleteErrorMessage,
   deleteEvent,
-  EVENT_NAME_MAX_LENGTH,
   EventInputError,
   saveEventChange,
   useEvent,
@@ -91,7 +90,6 @@ export function BasicInformation({ eventId }: { eventId: string }) {
                 aria-invalid={Boolean(fieldErrors.name)}
                 aria-describedby="event-name-error"
                 value={form.name}
-                maxLength={EVENT_NAME_MAX_LENGTH}
                 required
                 onChange={(e) => update("name", e.target.value)}
               />

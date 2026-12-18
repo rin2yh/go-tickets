@@ -105,7 +105,7 @@ type EventBody = Record<string, string | number | null | undefined>;
 function fieldErrorDetail(code: string | undefined, body: EventBody): ErrorDetail | undefined {
   switch (code) {
     case "invalid_name":
-      return { fields: ["name"], message: "イベント名は200文字以内で入力してください" };
+      return { fields: ["name"], message: "イベント名を1〜200文字で入力してください" };
     case "description_required":
       return { fields: ["description"], message: "公開するイベントには説明が必要です" };
     case "event_datetime_required":
@@ -126,7 +126,7 @@ function fieldErrorDetail(code: string | undefined, body: EventBody): ErrorDetai
 function ticketFieldErrorDetail(code: string | undefined): ErrorDetail | undefined {
   switch (code) {
     case "invalid_ticket_name":
-      return { ticketFields: ["name"], message: "チケット名は1〜200文字で入力してください" };
+      return { ticketFields: ["name"], message: "種別名を1〜200文字で入力してください" };
     case "invalid_capacity":
       return { ticketFields: ["capacity"], message: "定員は0以上で入力してください" };
     case "capacity_below_reserved_or_invalid_event":

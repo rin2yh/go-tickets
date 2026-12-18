@@ -39,7 +39,7 @@ describe("event API results", () => {
   });
 
   it.each([
-    ["invalid_name", "イベント名は200文字以内で入力してください"],
+    ["invalid_name", "イベント名を1〜200文字で入力してください"],
     ["unknown", "イベントを作成できません"],
   ])("maps create error %s to its user-facing message", async (code, message) => {
     vi.stubGlobal(
@@ -188,7 +188,7 @@ describe("event API field errors", () => {
   const end = "2027-05-01T09:00:00.000Z";
 
   it.each([
-    ["invalid_name", {}, ["name"], "イベント名は200文字以内で入力してください"],
+    ["invalid_name", {}, ["name"], "イベント名を1〜200文字で入力してください"],
     ["description_required", {}, ["description"], "公開するイベントには説明が必要です"],
     [
       "event_datetime_required",
@@ -243,7 +243,7 @@ describe("event API field errors", () => {
       undefined,
       "公開前に各チケットの受付開始・終了日時を設定してください",
     ],
-    ["invalid_ticket_name", {}, undefined, "チケット名は1〜200文字で入力してください"],
+    ["invalid_ticket_name", {}, undefined, "種別名を1〜200文字で入力してください"],
     ["invalid_ticket_type", {}, undefined, "保存できませんでした"],
     ["invalid_request", {}, undefined, "保存できませんでした"],
   ])("routes update error %s with %j to %j", async (code, body, fields, message) => {
