@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { renderEventPage } from "../../../test/event-page";
+
+function expectFieldError(label: string, message: string) {
+  const control = screen.getByLabelText(label);
+  expect(control.getAttribute("aria-invalid")).toBe("true");
+  const description = document.getElementById(control.getAttribute("aria-describedby") ?? "");
+  expect(description?.textContent).toBe(message);
+}
+
+function expectNoFieldError(label: string) {
+  const control = screen.getByLabelText(label);
+  expect(control.getAttribute("aria-invalid")).toBe("false");
+  expect(document.getElementById(control.getAttribute("aria-describedby") ?? "")).toBeNull();
+}
+
+function formAlert() {
+  return document.querySelector('[data-slot="alert"]');
+}
+
+async function openCreatePage() {
+  await renderEventPage("/events/create");
+  await screen.findByRole("heading", { name: "イベントを作成" });
+}
+
+function fill(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+function submit() {
+  fireEvent.click(screen.getByRole("button", { name: "イベントを作成" }));
+}
+
+function fillPublishableEvent() {
+  fill("イベント名", "Go Conference");
+  fill("イベント説明（Markdown）", "説明");
+  fill("開催開始日時（JST）", "2027-05-01T10:00");
+  fill("開催終了日時（JST）", "2027-05-01T18:00");
+  fill("公開状態", "published");
+}
+
+describe("イベント作成の送信前の検証", () => {
+  it("公開時の空の必須項目を、送信せずに各項目の下へ出す", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await openCreatePage();
+    fill("公開状態", "published");
+    submit();
+
+    expectFieldError("イベント名", "イベント名を入力してください");
+    expectFieldError("イベント説明（Markdown）", "公開するイベントには説明が必要です");
+    expectFieldError("開催開始日時（JST）", "公開するイベントには開催開始日時が必要です");
+    expectFieldError("開催終了日時（JST）", "公開するイベントには開催終了日時が必要です");
+    expect(formAlert()).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("終了が開始以前なら終了の項目の下へ出す", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await openCreatePage();
+    fill("イベント名", "Go Conference");
+    fill("開催開始日時（JST）", "2027-05-01T18:00");
+    fill("開催終了日時（JST）", "2027-05-01T10:00");
+    submit();
+
+    expectFieldError("開催終了日時（JST）", "開催終了日時は開始日時より後にしてください");
+    expectNoFieldError("開催開始日時（JST）");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("その項目を編集すると、その項目のエラーだけを消す", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    await openCreatePage();
+    fill("公開状態", "published");
+    submit();
+    fill("イベント名", "Go Conference");
+
+    expectNoFieldError("イベント名");
+    expectFieldError("イベント説明（Markdown）", "公開するイベントには説明が必要です");
+  });
+});
+
+describe("イベント作成のサーバーエラー", () => {
+  it("項目に結び付くコードは、全体の欄ではなくその項目の下へ出す", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "invalid_name" }, { status: 400 })),
+    );
+    await openCreatePage();
+    fillPublishableEvent();
+    submit();
+
+    await waitFor(() =>
+      expectFieldError("イベント名", "イベント名は200文字以内で入力してください"),
+    );
+    expect(formAlert()).toBeNull();
+  });
+
+  it.each([
+    [
+      "権限がない",
+      () => Response.json({ error: "forbidden" }, { status: 403 }),
+      "管理者権限がありません",
+    ],
+    ["サーバーの障害", () => new Response(null, { status: 500 }), "イベントを作成できません"],
+  ])("%s場合は全体の欄に出す", async (_, respond, message) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => respond()),
+    );
+    await openCreatePage();
+    fillPublishableEvent();
+    submit();
+
+    await waitFor(() => expect(formAlert()?.textContent).toBe(message));
+    expectNoFieldError("イベント名");
+  });
+
+  it("通信に失敗した場合は全体の欄に出す", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue("offline"));
+    await openCreatePage();
+    fillPublishableEvent();
+    submit();
+
+    await waitFor(() => expect(formAlert()?.textContent).toBe("イベントを作成できません"));
+  });
+});

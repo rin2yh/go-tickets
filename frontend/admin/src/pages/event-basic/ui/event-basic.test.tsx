@@ -3,6 +3,17 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { event, renderEventPage } from "../../../test/event-page";
 
+function expectFieldError(label: string, message: string) {
+  const control = screen.getByLabelText(label);
+  expect(control.getAttribute("aria-invalid")).toBe("true");
+  const description = document.getElementById(control.getAttribute("aria-describedby") ?? "");
+  expect(description?.textContent).toBe(message);
+}
+
+function formAlert() {
+  return document.querySelector('[data-slot="alert"]');
+}
+
 function inputValue(element: HTMLElement) {
   if (!(element instanceof HTMLInputElement)) throw new Error("Expected an input element");
   return element.value;
@@ -51,6 +62,71 @@ describe("イベント基本情報の保存", () => {
     expect(screen.queryByText("保存できませんでした")).toBeNull();
     expect(inputValue(name)).toBe("保存後の入力値");
     expect(detailRequests).toBe(2);
+  });
+});
+
+describe("イベント基本情報のエラー表示", () => {
+  it("公開に切り替えて空の説明と日時を、送信せずに各項目の下へ出す", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      Response.json({ ...event, description: "" }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await renderEventPage();
+    fireEvent.change(await screen.findByLabelText("公開状態"), { target: { value: "published" } });
+    fireEvent.click(screen.getByRole("button", { name: "イベントを保存" }));
+
+    expectFieldError("イベント説明（Markdown）", "公開するイベントには説明が必要です");
+    expectFieldError("開催開始日時（JST）", "公開するイベントには開催開始日時が必要です");
+    expectFieldError("開催終了日時（JST）", "公開するイベントには開催終了日時が必要です");
+    expect(formAlert()).toBeNull();
+    expect(fetchMock.mock.calls.every(([input]) => input === "/api/admin/events/42")).toBe(true);
+
+    fireEvent.change(screen.getByLabelText("開催開始日時（JST）"), {
+      target: { value: "2027-05-01T10:00" },
+    });
+    expect(screen.getByLabelText("開催開始日時（JST）").getAttribute("aria-invalid")).toBe("false");
+    expect(screen.getByLabelText("開催終了日時（JST）").getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it.each([
+    ["invalid_event_period", "開催終了日時（JST）", "開催終了日時は開始日時より後にしてください"],
+    ["invalid_publication_status", "公開状態", "公開状態を選択してください"],
+  ])("サーバーの %s をその項目の下へ出す", async (code, label, message) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (input === "/api/admin/events/42") return Response.json(event);
+        return Response.json({ error: code }, { status: 400 });
+      }),
+    );
+    await renderEventPage();
+    fireEvent.click(await screen.findByRole("button", { name: "イベントを保存" }));
+
+    await waitFor(() => expectFieldError(label, message));
+    expect(formAlert()).toBeNull();
+  });
+
+  it.each([
+    ["forbidden", 403, "管理者権限がありません"],
+    [
+      "ticket_registration_period_required",
+      400,
+      "公開前に各チケットの受付開始・終了日時を設定してください",
+    ],
+    ["database_error", 500, "保存できませんでした"],
+  ])("サーバーの %s はフォームの上の全体の欄へ出す", async (code, status, message) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (input === "/api/admin/events/42") return Response.json(event);
+        return Response.json({ error: code }, { status });
+      }),
+    );
+    await renderEventPage();
+    fireEvent.click(await screen.findByRole("button", { name: "イベントを保存" }));
+
+    await waitFor(() => expect(formAlert()?.textContent).toBe(message));
+    expect(screen.getByLabelText("イベント名").getAttribute("aria-invalid")).toBe("false");
   });
 });
 
