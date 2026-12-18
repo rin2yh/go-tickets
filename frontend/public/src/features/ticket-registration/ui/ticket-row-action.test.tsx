@@ -1,11 +1,20 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type PublicTicketType, publicEventQueryOptions } from "../../../entities/event";
 import { participantNameKey } from "../../../entities/participant";
 import type { AuthProviderStatus } from "../../../shared/lib/auth";
+import { formatRegistrationStart } from "../model/ticket-status";
 import { TicketRowAction } from "./ticket-row-action";
+
+// ボタンが無効で、aria-describedby が理由の文を指していることを確かめる。
+function expectBlocked(name: string, reason: string) {
+  const button = screen.getByRole("button", { name });
+  expect(button.hasAttribute("disabled")).toBe(true);
+  const describedBy = button.getAttribute("aria-describedby");
+  expect(describedBy && document.getElementById(describedBy)?.textContent).toBe(reason);
+}
 
 const { authState, providerStatus } = vi.hoisted(() => ({
   authState: vi.fn(),
@@ -92,6 +101,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("券種行の申込操作", () => {
@@ -108,11 +118,31 @@ describe("券種行の申込操作", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("受付中でなければ未ログインでも申込ボタンを出さない", () => {
+  it("受付中でなければ未ログインでも申込ボタンを消さずに無効にし、理由を示す", () => {
     renderRow(openTicket({ reserved: 10 }));
 
     expect(screen.getByText("満席")).toBeTruthy();
-    expect(screen.queryByRole("button")).toBeNull();
+    expectBlocked("Generalを申し込む", "満席のため申し込めません");
+  });
+
+  it("受付前は受付開始の日時を示し、時刻が過ぎると申し込めるようになる", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const startsAt = new Date(Date.now() + 10_000);
+    renderRow(openTicket({ registration_starts_at: startsAt.toISOString() }));
+
+    expect(screen.getByText("受付前")).toBeTruthy();
+    expectBlocked(
+      "Generalを申し込む",
+      `受付開始は ${formatRegistrationStart(startsAt.toISOString())} から`,
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+    });
+
+    expect(screen.getByText("受付中")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Generalをログインして申し込む" })).toBeTruthy();
+    expect(screen.queryByText(/受付開始は/)).toBeNull();
   });
 
   it("認証設定の読込中は申込ボタンを無効にし、取得失敗時はボタンを出さない", () => {
@@ -210,8 +240,75 @@ describe("券種行の申込操作", () => {
     renderRow();
 
     expect(await screen.findByText("キャンセル済み")).toBeTruthy();
-    expect(screen.getByText("再申込はできません")).toBeTruthy();
-    expect(screen.queryByRole("button")).toBeNull();
+    await waitFor(() =>
+      expectBlocked("Generalを申し込む", "キャンセル済みのため再申込はできません"),
+    );
+  });
+
+  it("受付済みの申込はキャンセルボタンを無効にし、理由を示す", async () => {
+    signedIn();
+    stubApi(
+      vi.fn(async () =>
+        Response.json([
+          {
+            ticket_type_id: 7,
+            event_name: "Event",
+            ticket_name: "General",
+            status: "active",
+            checked_in_at: "2026-12-18 10:00:00",
+          },
+        ]),
+      ),
+    );
+
+    renderRow();
+
+    expect(await screen.findByText("申込済み")).toBeTruthy();
+    await waitFor(() =>
+      expectBlocked("Generalの申込をキャンセル", "受付済みのためキャンセルできません"),
+    );
+  });
+
+  it("処理中は理由を出さず、処理中であることを示す", async () => {
+    signedIn();
+    stubApi(vi.fn(() => new Promise<Response>(() => {})));
+
+    renderRow(openTicket({ reserved: 10 }));
+
+    const button = screen.getByRole("button", { name: "Generalを申し込む" });
+    expect(button.hasAttribute("disabled")).toBe(true);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(button.textContent).toBe("処理中…");
+    expect(screen.queryByText("満席のため申し込めません")).toBeNull();
+  });
+
+  it("キャンセルの競合で返ったエラーは行全体に向けて示す", async () => {
+    signedIn();
+    stubApi(async (input, init) => {
+      if (input === "/api/registrations" && !init?.method)
+        return Response.json([
+          {
+            ticket_type_id: 7,
+            event_name: "Event",
+            ticket_name: "General",
+            status: "active",
+            checked_in_at: null,
+          },
+        ]);
+      if (input === "/api/registrations/cancel")
+        return Response.json({ error: "checked_in" }, { status: 409 });
+      throw new Error(`Unexpected request: ${input}`);
+    });
+
+    renderRow();
+
+    const cancel = await screen.findByRole("button", { name: "Generalの申込をキャンセル" });
+    await waitFor(() => expect(cancel.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(cancel);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("受付済みのためキャンセルできません。");
+    expect(cancel.getAttribute("aria-describedby")).toBeNull();
   });
 
   it("申込APIのエラーを再取得エラーと区別して表示する", async () => {
