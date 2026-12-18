@@ -1,3 +1,12 @@
+---
+paths:
+  - "backend/internal/checkin/**"
+  - "backend/cmd/public/**"
+  - ".github/workflows/key-rotation-reminder.yml"
+  - "wrangler.public.jsonc"
+  - ".dev.vars.example"
+---
+
 # backend の QR 受付トークン
 
 以下は `backend/` 配下で QR 受付（`internal/checkin`）を扱うとき、または `CHECK_IN_TOKEN_KEY` を入れ替えるときに適用します。

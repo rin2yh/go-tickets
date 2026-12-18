@@ -1,3 +1,8 @@
+---
+paths:
+  - "frontend/admin/**"
+---
+
 # Admin の依存境界
 
 - `main.tsx`・`routes/` はアプリの初期化と構成を担う。`app/` は独立した責務が必要な場合のみ使う。

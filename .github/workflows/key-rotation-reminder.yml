@@ -28,7 +28,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
-          PROCEDURE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/main/backend/AGENTS.md#鍵の入れ替え手順
+          PROCEDURE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/main/.claude/rules/check-in-key.md#鍵の入れ替え手順
           WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/blob/main/.github/workflows/key-rotation-reminder.yml
         run: |
           set -euo pipefail
@@ -61,6 +61,6 @@ jobs:
           if [ "$elapsed" -ge "$ROTATION_DAYS" ]; then
             open_issue "QR 受付の鍵の入れ替え期限です（$rotation_due）" "$LAST_ROTATED_ON の入れ替えから ${ROTATION_DAYS} 日が経ちました。新しい版名で \`CHECK_IN_TOKEN_KEY\` を登録し直してください。旧版のトークンは 30 日後に Public Worker が自動で削除します。
 
-          - 手順: [backend/AGENTS.md の鍵の入れ替え手順]($PROCEDURE_URL)
+          - 手順: [.claude/rules/check-in-key.md の鍵の入れ替え手順]($PROCEDURE_URL)
           - 入れ替えたら [key-rotation-reminder.yml]($WORKFLOW_URL) の \`LAST_ROTATED_ON\` をその日付にしてから、この Issue を閉じてください。"
           fi
