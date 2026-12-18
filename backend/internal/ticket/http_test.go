@@ -327,6 +327,31 @@ func TestAdminDeleteHandlers(t *testing.T) {
 	})
 }
 
+func TestTicketTypeNameLengthCountsCharacters(t *testing.T) {
+	type input struct{ method, path, name string }
+	type want struct {
+		status int
+		code   string
+	}
+	testx.NewTable[input, want](t,
+		testx.NewCase("create with 200 Japanese characters", input{http.MethodPost, "/api/events/1/ticket-types", strings.Repeat("あ", 200)}, want{status: http.StatusCreated}),
+		testx.NewCase("create with 201 Japanese characters", input{http.MethodPost, "/api/events/1/ticket-types", strings.Repeat("あ", 201)}, want{status: http.StatusBadRequest, code: "invalid_ticket_name"}),
+		testx.NewCase("update with 200 Japanese characters", input{http.MethodPut, "/api/ticket-types/1", strings.Repeat("あ", 200)}, want{status: http.StatusOK}),
+		testx.NewCase("update with 201 Japanese characters", input{http.MethodPut, "/api/ticket-types/1", strings.Repeat("あ", 201)}, want{status: http.StatusBadRequest, code: "invalid_ticket_name"}),
+	).Run(func(t *testing.T, in input, want want) {
+		req := httptest.NewRequest(in.method, in.path, strings.NewReader(`{"name":"`+in.name+`","capacity":1}`))
+		req.Header.Set("X-Test-Authenticated-User", "user_admin")
+		w := httptest.NewRecorder()
+		testAdminMux(&fakeStore{admin: true}).ServeHTTP(w, req)
+		if w.Code != want.status {
+			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
+		}
+		if want.code != "" && !strings.Contains(w.Body.String(), `"error":"`+want.code+`"`) {
+			t.Fatalf("body = %s, want code %q", w.Body.String(), want.code)
+		}
+	})
+}
+
 func TestTicketTypeInputErrorCodes(t *testing.T) {
 	type input struct{ body string }
 	type want struct{ code string }
@@ -436,7 +461,7 @@ func TestAdminEventAndTicketManagementBehavior(t *testing.T) {
 	type want struct{ status int }
 	testx.NewTable[input, want](t,
 		testx.NewCase("create event", input{http.MethodPost, "/api/events", `{"name":" GoConf "}`}, want{http.StatusCreated}),
-		testx.NewCase("draft may omit event name", input{http.MethodPost, "/api/events", `{}`}, want{http.StatusCreated}),
+		testx.NewCase("draft requires event name", input{http.MethodPost, "/api/events", `{}`}, want{http.StatusBadRequest}),
 		testx.NewCase("published event requires details", input{http.MethodPost, "/api/events", `{"publication_status":"published"}`}, want{http.StatusBadRequest}),
 		testx.NewCase("reject equal event datetime boundary", input{http.MethodPost, "/api/events", `{"name":"Event","description":"Details","starts_at":"2027-01-01T00:00:00.000Z","ends_at":"2027-01-01T00:00:00Z","publication_status":"published"}`}, want{http.StatusBadRequest}),
 		testx.NewCase("edit event", input{http.MethodPut, "/api/events/1", `{"name":"GoConf 2027"}`}, want{http.StatusOK}),

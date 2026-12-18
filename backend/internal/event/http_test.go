@@ -122,9 +122,9 @@ func TestCreateEventValidationAndErrors(t *testing.T) {
 	type want struct{ status int }
 	testx.NewTable[input, want](t,
 		testx.NewCase("name too long", input{body: `{"name":"` + strings.Repeat("n", 201) + `"}`}, want{status: http.StatusBadRequest}),
-		testx.NewCase("unknown publication status", input{body: `{"publication_status":"private"}`}, want{status: http.StatusBadRequest}),
-		testx.NewCase("invalid datetime", input{body: `{"starts_at":"tomorrow"}`}, want{status: http.StatusBadRequest}),
-		testx.NewCase("non UTC datetime", input{body: `{"starts_at":"2027-01-01T00:00:00+09:00"}`}, want{status: http.StatusBadRequest}),
+		testx.NewCase("unknown publication status", input{body: `{"name":"Event","publication_status":"private"}`}, want{status: http.StatusBadRequest}),
+		testx.NewCase("invalid datetime", input{body: `{"name":"Event","starts_at":"tomorrow"}`}, want{status: http.StatusBadRequest}),
+		testx.NewCase("non UTC datetime", input{body: `{"name":"Event","starts_at":"2027-01-01T00:00:00+09:00"}`}, want{status: http.StatusBadRequest}),
 		testx.NewCase("published event without start", input{body: `{"name":"Event","description":"Details","publication_status":"published","ends_at":"2027-01-02T00:00:00Z"}`}, want{status: http.StatusBadRequest}),
 		testx.NewCase("event incomplete", input{body: `{"name":"Event"}`, commandErr: errors.New("event_incomplete")}, want{status: http.StatusBadRequest}),
 		testx.NewCase("registration period missing", input{body: `{"name":"Event"}`, commandErr: errors.New("invalid_registration_period")}, want{status: http.StatusBadRequest}),
@@ -139,18 +139,44 @@ func TestCreateEventValidationAndErrors(t *testing.T) {
 	})
 }
 
+func TestEventNameLengthCountsCharacters(t *testing.T) {
+	type input struct{ name string }
+	type want struct {
+		status int
+		code   string
+	}
+	testx.NewTable[input, want](t,
+		testx.NewCase("200 Japanese characters", input{strings.Repeat("あ", 200)}, want{status: http.StatusCreated}),
+		testx.NewCase("201 Japanese characters", input{strings.Repeat("あ", 201)}, want{status: http.StatusBadRequest, code: "invalid_name"}),
+		testx.NewCase("200 ASCII characters", input{strings.Repeat("n", 200)}, want{status: http.StatusCreated}),
+		testx.NewCase("201 ASCII characters", input{strings.Repeat("n", 201)}, want{status: http.StatusBadRequest, code: "invalid_name"}),
+	).Run(func(t *testing.T, in input, want want) {
+		w := httptest.NewRecorder()
+		event.NewHandler(httpQuery{}, httpCommand{}).CreateEvent(w, httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(`{"name":"`+in.name+`"}`)))
+		if w.Code != want.status {
+			t.Fatalf("status = %d, want %d: %s", w.Code, want.status, w.Body.String())
+		}
+		if want.code != "" && !strings.Contains(w.Body.String(), `"error":"`+want.code+`"`) {
+			t.Fatalf("body = %s, want code %q", w.Body.String(), want.code)
+		}
+	})
+}
+
 func TestEventInputErrorCodes(t *testing.T) {
 	type input struct{ body string }
 	type want struct{ code string }
 	cases := []testx.Case[input, want]{
 		testx.NewCase("name too long", input{`{"name":"` + strings.Repeat("n", 201) + `"}`}, want{"invalid_name"}),
-		testx.NewCase("unknown publication status", input{`{"publication_status":"private"}`}, want{"invalid_publication_status"}),
-		testx.NewCase("malformed start", input{`{"starts_at":"tomorrow"}`}, want{"invalid_starts_at"}),
-		testx.NewCase("non UTC start", input{`{"starts_at":"2027-01-01T00:00:00+09:00"}`}, want{"invalid_starts_at"}),
-		testx.NewCase("malformed end", input{`{"ends_at":"tomorrow"}`}, want{"invalid_ends_at"}),
-		testx.NewCase("non UTC end", input{`{"starts_at":"2027-01-01T00:00:00Z","ends_at":"2027-01-02T00:00:00+09:00"}`}, want{"invalid_ends_at"}),
-		testx.NewCase("start is checked before end", input{`{"starts_at":"tomorrow","ends_at":"tomorrow"}`}, want{"invalid_starts_at"}),
-		testx.NewCase("end not after start", input{`{"starts_at":"2027-01-02T00:00:00Z","ends_at":"2027-01-01T00:00:00Z"}`}, want{"invalid_event_period"}),
+		testx.NewCase("empty draft name", input{`{"name":""}`}, want{"invalid_name"}),
+		testx.NewCase("whitespace only draft name", input{`{"name":"   "}`}, want{"invalid_name"}),
+		testx.NewCase("missing draft name", input{`{}`}, want{"invalid_name"}),
+		testx.NewCase("unknown publication status", input{`{"name":"Event","publication_status":"private"}`}, want{"invalid_publication_status"}),
+		testx.NewCase("malformed start", input{`{"name":"Event","starts_at":"tomorrow"}`}, want{"invalid_starts_at"}),
+		testx.NewCase("non UTC start", input{`{"name":"Event","starts_at":"2027-01-01T00:00:00+09:00"}`}, want{"invalid_starts_at"}),
+		testx.NewCase("malformed end", input{`{"name":"Event","ends_at":"tomorrow"}`}, want{"invalid_ends_at"}),
+		testx.NewCase("non UTC end", input{`{"name":"Event","starts_at":"2027-01-01T00:00:00Z","ends_at":"2027-01-02T00:00:00+09:00"}`}, want{"invalid_ends_at"}),
+		testx.NewCase("start is checked before end", input{`{"name":"Event","starts_at":"tomorrow","ends_at":"tomorrow"}`}, want{"invalid_starts_at"}),
+		testx.NewCase("end not after start", input{`{"name":"Event","starts_at":"2027-01-02T00:00:00Z","ends_at":"2027-01-01T00:00:00Z"}`}, want{"invalid_event_period"}),
 	}
 	t.Run("create", func(t *testing.T) {
 		testx.NewTable[input, want](t, cases...).Run(func(t *testing.T, in input, want want) {
