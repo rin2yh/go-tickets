@@ -49,7 +49,10 @@ describe("自分の申込一覧", () => {
 
     renderList();
 
-    fireEvent.click(await screen.findByRole("button", { name: "キャンセル" }));
+    // 一覧が出るまでは軽い照会で待ち、ボタンは出てから一度だけ role で探す。ページ全体を role で
+    // 繰り返し探すと、高負荷のときに findBy の 1 秒のうちに数回しか探せずに時間切れになる。
+    await screen.findByText("Event / General");
+    fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
 
     expect(await screen.findByText("refresh unavailable")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "キャンセル" })).toBeNull();
