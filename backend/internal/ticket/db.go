@@ -61,18 +61,21 @@ type RegistrationPage struct {
 	Capacity  int64               `json:"capacity"`
 }
 
+// ParticipantProfile は http.go にあるが、生成物を 1 つのファイルにまとめるため、ここでいっしょに生成する。
+//go:generate go tool mimic gen -o mock_gen_test.go . Query Command ParticipantProfile
+
 type Command interface {
-	Register(context.Context, int64, string) error
-	Cancel(context.Context, int64, string) error
-	CreateTicketType(context.Context, int64, TicketTypeInput) (int64, error)
-	UpdateTicketType(context.Context, int64, TicketTypeInput) error
-	DeleteTicketType(context.Context, int64) error
+	Register(ctx context.Context, typeID int64, userID string) error
+	Cancel(ctx context.Context, typeID int64, userID string) error
+	CreateTicketType(ctx context.Context, eventID int64, input TicketTypeInput) (int64, error)
+	UpdateTicketType(ctx context.Context, id int64, input TicketTypeInput) error
+	DeleteTicketType(ctx context.Context, id int64) error
 }
 
 type Query interface {
-	Status(context.Context, int64) (Status, error)
-	Registrations(context.Context, string) ([]Registration, error)
-	AdminRegistrations(context.Context, int64, string, string, int) (RegistrationPage, error)
+	Status(ctx context.Context, typeID int64) (Status, error)
+	Registrations(ctx context.Context, userID string) ([]Registration, error)
+	AdminRegistrations(ctx context.Context, eventID int64, status, ticketID string, page int) (RegistrationPage, error)
 }
 
 type SQLCommand struct{ DB *sql.DB }
