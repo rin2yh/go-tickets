@@ -68,8 +68,8 @@ importers:
         specifier: 1.97.0
         version: 1.97.0
       oxlint-plugin-eslint:
-        specifier: 1.86.0
-        version: 1.86.0
+        specifier: 1.97.0
+        version: 1.97.0
 
   admin:
     dependencies:
@@ -4293,8 +4293,8 @@ packages:
       vite-plus:
         optional: true
 
-  oxlint-plugin-eslint@1.86.0:
-    resolution: {integrity: sha512-+nf0EDyteq25iqZXmQSYfEEbMj3cl24u/cVmeNV0c+oiMN+rO5sH+3jEJsbMyUUVWSUDQxNeB5QdoDHauPFHvQ==}
+  oxlint-plugin-eslint@1.97.0:
+    resolution: {integrity: sha512-lpj5Qi6awKoku+QBQQs/w4JqZ4fRR8c1XgsqIaoqhoNIoB3y9QIzRh1AE/LFCn5qmdpwVomovYwzWhb1zeIdXw==}
     engines: {node: ^20.19.0 || >=22.12.0}
 
   oxlint@1.97.0:
@@ -9080,7 +9080,7 @@ snapshots:
       '@oxfmt/binding-win32-ia32-msvc': 0.82.0
       '@oxfmt/binding-win32-x64-msvc': 0.82.0
 
-  oxlint-plugin-eslint@1.86.0: {}
+  oxlint-plugin-eslint@1.97.0: {}
 
   oxlint@1.97.0:
     optionalDependencies:
