@@ -1,4 +1,4 @@
-import type { Page, Response } from "@playwright/test";
+import { errors, type Page, type Response } from "@playwright/test";
 
 /** 待つ API の呼び出し。path は URL のパス部分に対する正規表現。 */
 export interface ApiCall {
@@ -21,7 +21,7 @@ interface Waited {
 }
 
 // 待ち受けは操作の前に始めるが、結果を受け取るのは操作のあと。それまでに失敗しても未処理の reject にならないよう、
-// 失敗も値として受け取る。
+// 失敗も値として受け取る。上限に達したときと、ページや context が閉じたときなどそれ以外の失敗とは文言を分ける。
 async function waitForCall(page: Page, { method, path }: ApiCall): Promise<Waited> {
   const startedAt = Date.now();
   try {
@@ -32,10 +32,14 @@ async function waitForCall(page: Page, { method, path }: ApiCall): Promise<Waite
     );
     return { response };
   } catch (cause) {
-    const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
-    return {
-      error: new Error(`${method} ${path} の応答が ${seconds} 秒待っても来なかった`, { cause }),
-    };
+    if (cause instanceof errors.TimeoutError) {
+      const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+      return {
+        error: new Error(`${method} ${path} の応答が ${seconds} 秒待っても来なかった`, { cause }),
+      };
+    }
+    const reason = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
+    return { error: new Error(`${method} ${path} の応答を待つ間に失敗した: ${reason}`, { cause }) };
   }
 }
 
