@@ -44,13 +44,8 @@ func main() {
 	handler := ticket.NewHandler(ticket.SQLQuery{DB: db}, ticket.SQLCommand{DB: db}, auth.UserID, profiles)
 	profileHandler := profile.Handler{Store: profiles, UserID: auth.UserID}
 	events := event.NewHandler(event.SQLQuery{DB: db}, event.SQLCommand{DB: db})
-	// An invalid key ring only disables token issuance (503); the message names the
-	// faulty entry, never its key.
-	keys, err := checkin.ParseKeyRing(cloudflare.Getenv("CHECK_IN_TOKEN_KEYS"))
-	if err != nil {
-		log.Printf("QR check-in tokens unavailable: %v", err)
-	}
-	tokens := checkin.NewTokenHandler(checkin.SQLTokens{DB: db}, keys, auth.UserID)
+	key := checkInTokenKey(cloudflare.Getenv("CHECK_IN_TOKEN_KEY"), cloudflare.Getenv("CHECK_IN_TOKEN_KEYS"))
+	tokens := checkin.NewTokenHandler(checkin.SQLTokens{DB: db}, key, auth.UserID)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handler.Health)
 	mux.Handle("GET /api/auth/config", handler.AuthConfig(cloudflare.Getenv("CLERK_PUBLISHABLE_KEY")))
@@ -64,24 +59,29 @@ func main() {
 	mux.Handle("POST /api/registrations/cancel", protected(http.HandlerFunc(handler.CancelRegistration)))
 	mux.Handle("POST /api/check-in-token", protected(http.HandlerFunc(tokens.Issue)))
 	cron.ScheduleTaskNonBlock(func(ctx context.Context) error {
-		deleteRetiredTokens(ctx, checkin.SQLTokens{DB: db}, keys)
+		deleteRetiredTokens(ctx, checkin.SQLTokens{DB: db}, key)
 		return nil
 	})
 	workers.Serve(authenticator.Wrap(mux))
 }
 
-// deleteRetiredTokens runs from the daily Cron Trigger. It only logs counts, never
-// tokens or keys, and never returns an error: workers-go panics on a failed task.
-func deleteRetiredTokens(ctx context.Context, tokens checkin.SQLTokens, keys checkin.KeyRing) {
-	deleted, postponed, err := tokens.DeleteRetired(ctx, keys)
+// deleteRetiredTokens runs from the daily Cron Trigger. It only logs counts and
+// version names, never tokens or keys, and never returns an error: workers-go
+// panics on a failed task.
+func deleteRetiredTokens(ctx context.Context, tokens checkin.SQLTokens, key *checkin.Key) {
+	cleanup, err := tokens.DeleteRetired(ctx, key)
 	switch {
+	case errors.Is(err, checkin.ErrKeyVersionReused):
+		log.Printf("retired check-in tokens: skipped because version %q is already recorded with a different key; register the new key under a new version name", key.Version)
 	case errors.Is(err, checkin.ErrKeysUnavailable):
-		log.Print("retired check-in tokens: skipped because the key ring is unavailable")
+		log.Print("retired check-in tokens: skipped because the key is unavailable")
 	case err != nil:
 		log.Printf("retired check-in tokens: %v", err)
-	case postponed:
+	case cleanup.RetainedUntil != "":
+		log.Printf("retired check-in tokens: kept until %s UTC, 30 days after version %q was first recorded", cleanup.RetainedUntil, key.Version)
+	case cleanup.Postponed:
 		log.Print("retired check-in tokens: postponed because an event is in progress or starts within two days")
 	default:
-		log.Printf("retired check-in tokens: deleted %d rows", deleted)
+		log.Printf("retired check-in tokens: deleted %d rows", cleanup.Deleted)
 	}
 }

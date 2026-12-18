@@ -8,7 +8,9 @@ import { tailwindcss } from "@go-tickets/ui/vite";
 export default defineConfig({
   base: "/",
   plugins: [
-    tanstackRouter({ target: "react", autoCodeSplitting: true }),
+    // テストでは分割しない。分割すると、ルートの画面を最初に開いたテストの中で遅延 import と変換が走り、
+    // 高負荷のときにそのテストだけ 5 秒の時間切れになる。分割しなければファイルの読み込み時に済む。
+    tanstackRouter({ target: "react", autoCodeSplitting: !process.env.VITEST }),
     tailwindcss(),
     react(),
     babel({

@@ -65,10 +65,11 @@ func (s SQLQuery) AdminRegistrations(ctx context.Context, eventID int64, status,
 
 func (s SQLQuery) Registrations(ctx context.Context, userID string) ([]Registration, error) {
 	query := selectQuery(
-		sm.Columns(quote("r", "ticket_type_id"), quote("e", "name"), quote("t", "name"), quote("r", "status")),
+		sm.Columns(quote("r", "ticket_type_id"), quote("e", "name"), quote("t", "name"), quote("r", "status"), quote("c", "checked_in_at")),
 		sm.From("registrations").As("r"),
 		sm.InnerJoin("ticket_types").As("t").OnEQ(quote("t", "id"), quote("r", "ticket_type_id")),
 		sm.InnerJoin("events").As("e").OnEQ(quote("e", "id"), quote("t", "event_id")),
+		sm.LeftJoin("check_ins").As("c").OnEQ(quote("c", "registration_id"), quote("r", "id")),
 		sm.Where(quote("r", "user_id").EQ(arg(userID))),
 		sm.OrderBy(quote("e", "id")).Asc(), sm.OrderBy(quote("t", "id")).Asc(),
 	)
@@ -84,7 +85,7 @@ func (s SQLQuery) Registrations(ctx context.Context, userID string) ([]Registrat
 	result := []Registration{}
 	for rows.Next() {
 		var item Registration
-		if err := rows.Scan(&item.TicketTypeID, &item.EventName, &item.TicketName, &item.Status); err != nil {
+		if err := rows.Scan(&item.TicketTypeID, &item.EventName, &item.TicketName, &item.Status, &item.CheckedInAt); err != nil {
 			return nil, fmt.Errorf("registrations scan: %w", err)
 		}
 		result = append(result, item)
