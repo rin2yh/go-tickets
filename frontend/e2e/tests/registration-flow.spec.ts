@@ -1,26 +1,9 @@
 import { clerk } from "@clerk/testing/playwright";
 import { expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
-import { test } from "../fixtures/clerk-fixtures";
+import { e2eUserEmail, expectSignedIn, test } from "../fixtures/clerk-fixtures";
 import { EventDetailPage } from "../pages/event-detail-page";
 import { EventListPage } from "../pages/event-list-page";
 import { MyTicketsPage } from "../pages/my-tickets-page";
-
-async function expectSignedIn(page: Page) {
-  const main = page.getByRole("main");
-  const nameForm = main.getByRole("heading", { name: "参加者名を設定" });
-  // Clerk reloads its session over the network after a full page navigation.
-  await expect(nameForm.or(main.getByText("ログイン中"))).toBeVisible({ timeout: 15_000 });
-  if (await nameForm.isVisible()) {
-    await main.getByLabel("参加者名").fill("E2E Participant");
-    await main.getByRole("button", { name: "保存して続ける" }).click();
-  }
-  await expect(main.getByText("ログイン中")).toBeVisible();
-  await expect(main.getByText(/認証を読み込んでいます…|ログイン状態を確認しています…/)).toHaveCount(
-    0,
-  );
-  await expect(page.getByRole("heading", { name: /sign in/i })).toHaveCount(0);
-}
 
 test("participant uses tickets across authenticated page transitions", async ({ page }) => {
   test.setTimeout(60_000);
@@ -39,7 +22,7 @@ test("participant uses tickets across authenticated page transitions", async ({ 
     await expect(eventDetail.remainingSeats(ticketName)).toBeVisible();
     await expect(eventDetail.signInToRegisterButton(ticketName)).toBeVisible();
     await clerk.loaded({ page });
-    await clerk.signIn({ page, emailAddress: "go-tickets-e2e+clerk_test@example.com" });
+    await clerk.signIn({ page, emailAddress: e2eUserEmail });
     await expectSignedIn(page);
   });
 
@@ -110,7 +93,7 @@ test("participant uses tickets across authenticated page transitions", async ({ 
     await myTickets.goto();
     await expect(page.getByRole("heading", { name: /sign in/i })).toBeVisible();
 
-    await clerk.signIn({ page, emailAddress: "go-tickets-e2e+clerk_test@example.com" });
+    await clerk.signIn({ page, emailAddress: e2eUserEmail });
     await expectSignedIn(page);
   });
 });
