@@ -12,7 +12,7 @@
 
 ## 鍵の入れ替え手順
 
-入れ替えの担当と自動化はまだ決まっていません。決まるまでは次の手作業で行い、決まったらこの節を差し替えます。
+鍵束の登録をだれが行うか、自動化するかはまだ決まっていません。決まるまでは次の手作業で行い、決まったらこの節を差し替えます。旧版の行の削除は、Public Worker の日次 Cron Trigger（04:00 JST）が行います。
 
 - 周期は 180 日、旧鍵と並行する期間は 30 日です。
 - 鍵の値はコマンド引数やファイルに残さず、`wrangler secret put` の入力として渡します。
@@ -26,20 +26,21 @@
    ```
 
    以後、参加者が QR を表示すると新しい鍵のトークンに載せ替わります。載せ替わる前の旧トークンも照合できます。
-3. 30 日後に旧鍵での受付を終えます。開催中のイベントや、2 日以内に開催されるイベントがあるときは、それが終わるまで延期します。
+3. 30 日後に、鍵束から旧鍵を外します。
 
    ```sh
-   mise exec -- wrangler d1 execute go-tickets --config wrangler.admin.jsonc --remote --command "SELECT id, name, starts_at, ends_at FROM events WHERE julianday(ends_at) > julianday('now') AND julianday(starts_at) < julianday('now', '+2 days')"
-   ```
-
-4. 旧版の行を削除してから、鍵束から旧鍵を外します。鍵を外しただけでは旧トークンの照合は止まりません。削除された参加者には、次に QR を表示したときに現行の鍵で発行し直されます。
-
-   ```sh
-   mise exec -- wrangler d1 execute go-tickets --config wrangler.admin.jsonc --remote --command "DELETE FROM check_in_tokens WHERE key_version = 'k2026b'"
    # 入力: k2027a:<新しい鍵>
    mise exec -- wrangler secret put CHECK_IN_TOKEN_KEYS --config wrangler.public.jsonc
    ```
 
+   鍵束にない版の行は、次の日次 Cron が削除し、その時点で旧トークンは照合できなくなります。削除された参加者には、次に QR を表示したときに現行の鍵で発行し直されます。公開中のイベントが開催中か 2 日以内に始まる日は、Cron が削除を翌日以降に延期します。鍵束が空か不正な日は何も削除しません。結果（削除件数か延期・中止の理由）は Worker のログに出ます。
+
 ### 鍵が漏れたとき
 
-並行期間も延期も設けず、すぐに手順 1・2・4 を続けて行います。手順 2 の鍵束には漏れた鍵を入れません。漏れた版の行を削除した時点で、その版のトークンは照合できなくなります。受付当日であれば、参加者に QR を表示し直すよう案内します。
+並行期間も延期も設けず、すぐに手順 1 を行います。続いて、漏れた鍵を入れずに新しい鍵だけの鍵束を登録し、漏れた版の行を手作業で削除します。日次 Cron はイベントの前後に削除を延期するので待ちません。削除した時点で、その版のトークンは照合できなくなります。受付当日であれば、参加者に QR を表示し直すよう案内します。
+
+```sh
+# 入力: k2027a:<新しい鍵>
+mise exec -- wrangler secret put CHECK_IN_TOKEN_KEYS --config wrangler.public.jsonc
+mise exec -- wrangler d1 execute go-tickets --config wrangler.admin.jsonc --remote --command "DELETE FROM check_in_tokens WHERE key_version = 'k2026b'"
+```
