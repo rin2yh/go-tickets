@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/clerk/clerk-sdk-go/v2"
+	clerkuser "github.com/clerk/clerk-sdk-go/v2/user"
 	"github.com/rin2yh/go-tickets/internal/auth"
 	"github.com/rin2yh/go-tickets/internal/checkin"
 	"github.com/rin2yh/go-tickets/internal/event"
@@ -40,7 +42,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	profiles := profile.NewStore(cloudflare.Getenv("CLERK_SECRET_KEY"), client, db)
+	clerkSecret := cloudflare.Getenv("CLERK_SECRET_KEY")
+	clerkUsers := clerkuser.NewClient(&clerk.ClientConfig{BackendConfig: clerk.BackendConfig{Key: &clerkSecret, HTTPClient: client}})
+	profiles := profile.NewStore(clerkUsers, db)
 	handler := ticket.NewHandler(ticket.SQLQuery{DB: db}, ticket.SQLCommand{DB: db}, auth.UserID, profiles)
 	profileHandler := profile.Handler{Store: profiles, UserID: auth.UserID}
 	events := event.NewHandler(event.SQLQuery{DB: db}, event.SQLCommand{DB: db})

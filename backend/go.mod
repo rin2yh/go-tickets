@@ -39,6 +39,7 @@ require (
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/rivo/uniseg v0.4.3 // indirect
 	github.com/sivchari/gomu v0.3.0 // indirect
+	github.com/sivchari/mimic v0.1.1 // indirect
 	github.com/spf13/cobra v1.8.0 // indirect
 	github.com/spf13/pflag v1.0.5 // indirect
 	github.com/stephenafamo/scan v0.9.0 // indirect
@@ -70,6 +71,7 @@ require (
 tool (
 	github.com/fe3dback/go-arch-lint
 	github.com/sivchari/gomu/cmd/gomu
+	github.com/sivchari/mimic/cmd/mimic
 	github.com/syumai/workers-go/cmd/workers-assets-gen
 	golang.org/x/vuln/cmd/govulncheck
 )

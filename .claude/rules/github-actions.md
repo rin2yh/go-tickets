@@ -1,3 +1,8 @@
+---
+paths:
+  - ".github/**"
+---
+
 # GitHub Actions のルール
 
 `.github/workflows/` と GitHub Actions 関連ファイルを変更するときは、以下を守る。

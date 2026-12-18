@@ -181,6 +181,7 @@ func (b eventBody) input() (EventInput, string) {
 	}
 	return EventInput{Name: name, Description: b.Description, StartsAt: b.StartsAt, EndsAt: b.EndsAt, VenueName: b.VenueName, VenueAddress: b.VenueAddress, PublicationStatus: status}, ""
 }
+
 // 説明・会場の上限（文字数）。保存する値と同じく trim せずに数える。上限を超える既存の行は、更新するときだけ拒む。
 const (
 	descriptionMaxRunes = 10000
