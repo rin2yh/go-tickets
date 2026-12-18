@@ -19,3 +19,12 @@ export interface CheckInState {
 }
 
 export type CheckInAction = "check-in" | "undo";
+
+export type CheckInMethod = "name" | "qr";
+
+export interface ResolvedCheckInToken {
+  registration_id: number;
+  name: string;
+  ticket_name: string;
+  checked_in_at: string | null;
+}

@@ -1,6 +1,12 @@
 import { queryOptions } from "@tanstack/react-query";
 import { Result } from "@praha/byethrow";
-import type { CheckInAction, CheckInPage, CheckInState } from "../model/check-in";
+import type {
+  CheckInAction,
+  CheckInMethod,
+  CheckInPage,
+  CheckInState,
+  ResolvedCheckInToken,
+} from "../model/check-in";
 
 export const CHECK_IN_PAGE_SIZE = 50;
 const REFETCH_INTERVAL_MS = 15_000;
@@ -58,16 +64,24 @@ export function updateCheckIn(
   eventId: string,
   registrationId: number,
   action: CheckInAction,
+  method: CheckInMethod = "name",
 ) {
   const fallback = action === "check-in" ? "受付できませんでした" : "受付を取り消せませんでした";
   return Result.pipe(
     Result.try({
       try: async () => {
         const token = await getToken();
-        return fetch(`/api/admin/events/${eventId}/registrations/${registrationId}/check-in`, {
-          method: action === "check-in" ? "PUT" : "DELETE",
-          headers: { Authorization: `Bearer ${token ?? ""}` },
-        });
+        const authorization = { Authorization: `Bearer ${token ?? ""}` };
+        return fetch(
+          `/api/admin/events/${eventId}/registrations/${registrationId}/check-in`,
+          action === "check-in" && method === "qr"
+            ? {
+                method: "PUT",
+                headers: { ...authorization, "Content-Type": "application/json" },
+                body: JSON.stringify({ method }),
+              }
+            : { method: action === "check-in" ? "PUT" : "DELETE", headers: authorization },
+        );
       },
       catch: (error) => (error instanceof Error ? error : new Error(fallback, { cause: error })),
     }),
@@ -106,6 +120,73 @@ function checkInErrorMessage(code: string | undefined, fallback: string) {
     forbidden: "管理者権限がありません",
     registration_not_found: "このイベントの申込が見つかりません",
     registration_not_active: "キャンセル済みの申込は受付できません",
+    event_ended: "終了したイベントは受付できません",
   };
   return (code && messages[code]) || fallback;
+}
+
+const RESOLVE_FALLBACK = "QRコードを照会できませんでした";
+
+export function resolveCheckInToken(
+  getToken: () => Promise<string | null>,
+  eventId: string,
+  checkInToken: string,
+) {
+  return Result.pipe(
+    Result.try({
+      try: async () => {
+        const token = await getToken();
+        return fetch(`/api/admin/events/${eventId}/check-in-tokens/resolve`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token ?? ""}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ token: checkInToken }),
+        });
+      },
+      catch: (error) =>
+        error instanceof Error ? error : new Error(RESOLVE_FALLBACK, { cause: error }),
+    }),
+    Result.andThen((response) => {
+      const payload = Result.try({
+        try: async () => {
+          const result: Partial<ResolvedCheckInToken> & { error?: string } = await response.json();
+          return result;
+        },
+        catch: (error) =>
+          error instanceof Error ? error : new Error(RESOLVE_FALLBACK, { cause: error }),
+      });
+
+      if (!response.ok) {
+        return Result.pipe(
+          payload,
+          Result.orElse(() => Result.succeed({ error: undefined })),
+          Result.andThen((result) => Result.fail(new Error(resolveErrorMessage(result.error)))),
+        );
+      }
+
+      return Result.pipe(
+        payload,
+        Result.andThen((result) => {
+          const registrationId = result.registration_id;
+          if (typeof registrationId !== "number") return Result.fail(new Error(RESOLVE_FALLBACK));
+          return Result.succeed<ResolvedCheckInToken>({
+            registration_id: registrationId,
+            name: result.name ?? "",
+            ticket_name: result.ticket_name ?? "",
+            checked_in_at: result.checked_in_at ?? null,
+          });
+        }),
+      );
+    }),
+  );
+}
+
+function resolveErrorMessage(code: string | undefined) {
+  const messages: Record<string, string> = {
+    forbidden: "管理者権限がありません",
+    token_not_found: "QRコードが見つかりません。内容を確かめて読み取り直してください",
+    token_other_event: "別のイベントのQRコードです",
+    registration_not_active: "キャンセル済みの申込は受付できません",
+    event_ended: "終了したイベントは受付できません",
+  };
+  return (code && messages[code]) || RESOLVE_FALLBACK;
 }
