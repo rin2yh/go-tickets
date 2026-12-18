@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rin2yh/go-tickets/x/http"
 )
@@ -248,7 +249,7 @@ func ticketTypeInputError(name string, capacity int64, start, end *string) strin
 	}
 }
 
-func validName(name string) bool { return name != "" && len(name) <= 200 }
+func validName(name string) bool { return name != "" && utf8.RuneCountInString(name) <= 200 }
 func validTimestamp(value *string) bool {
 	if value == nil {
 		return true

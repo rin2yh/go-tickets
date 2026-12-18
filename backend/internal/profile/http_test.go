@@ -195,9 +195,13 @@ func TestProfileHandler(t *testing.T) {
 		testx.NewCase("Save malformed JSON", input{body: `{`}, want{status: http.StatusBadRequest}),
 		testx.NewCase("Save missing name", input{body: `{"name":"  "}`}, want{status: http.StatusBadRequest}),
 		testx.NewCase("Save name over 100 characters", input{body: `{"name":"` + strings.Repeat("a", 101) + `"}`}, want{status: http.StatusBadRequest}),
+		testx.NewCase("Save 100 Japanese characters", input{body: `{"name":"` + strings.Repeat("あ", 100) + `"}`}, want{status: http.StatusOK}),
+		testx.NewCase("Save 101 Japanese characters", input{body: `{"name":"` + strings.Repeat("あ", 101) + `"}`}, want{status: http.StatusBadRequest}),
 		testx.NewCase("Save body over size limit", input{body: `{"name":"` + strings.Repeat("a", 4096) + `"}`}, want{status: http.StatusBadRequest}),
 	).Run(func(t *testing.T, in input, want want) {
-		s, _ := newStore(t, newClerkMux(t, clerkHandlers{}))
+		s, _ := newStore(t, newClerkMux(t, clerkHandlers{
+			patch: func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"id":"user_1"}`) },
+		}))
 		w := httptest.NewRecorder()
 		profile.Handler{Store: s, UserID: func(*http.Request) string { return "user_1" }}.Save(w, httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(in.body)))
 		if w.Code != want.status {
