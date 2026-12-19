@@ -36,7 +36,7 @@ test("participant uses tickets across authenticated page transitions", async ({ 
     await expect(eventDetail.remainingSeats(ticketName)).toBeVisible();
     await expect(eventDetail.signInToRegisterButton(ticketName)).toBeVisible();
     await clerk.loaded({ page });
-    await clerk.signIn({ page, emailAddress: e2eUserEmail });
+    await clerk.signIn({ page, emailAddress: e2eUserEmail() });
     await expectSignedIn(page);
   });
 
@@ -115,7 +115,7 @@ test("participant uses tickets across authenticated page transitions", async ({ 
     await myTickets.goto();
     await expect(page.getByRole("heading", { name: /sign in/i })).toBeVisible();
 
-    await clerk.signIn({ page, emailAddress: e2eUserEmail });
+    await clerk.signIn({ page, emailAddress: e2eUserEmail() });
     await expectSignedIn(page);
   });
 });

@@ -47,7 +47,7 @@ test("participant shows a check-in QR and staff checks them in on Admin", async 
     await eventList.openEvent(eventName);
     await expect(eventDetail.heading(eventName)).toBeVisible();
     await clerk.loaded({ page });
-    await clerk.signIn({ page, emailAddress: e2eUserEmail });
+    await clerk.signIn({ page, emailAddress: e2eUserEmail() });
     await expectSignedIn(page);
 
     const main = page.getByRole("main");
