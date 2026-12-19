@@ -65,6 +65,22 @@ func TestSQLQueryAttendeesExcludesCancelled(t *testing.T) {
 	}
 }
 
+// 名前の無い参加者は、空文字の名前として返し、名前のある参加者より前に並べる。
+func TestSQLQueryAttendeesWithoutName(t *testing.T) {
+	ctx := context.Background()
+	db := seededDB(t)
+	if _, err := db.Exec(`DELETE FROM participant_profiles WHERE user_id = 'user'`); err != nil {
+		t.Fatal(err)
+	}
+	page, err := (checkin.SQLQuery{DB: db}).Attendees(ctx, 1, "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 2 || page.Items[0].RegistrationID != 1 || page.Items[0].Name != "" || page.Items[1].Name != "100%_Grace" {
+		t.Fatalf("Attendees() items = %#v", page.Items)
+	}
+}
+
 func equalIDs(got, want []int64) bool {
 	if len(got) != len(want) {
 		return false
