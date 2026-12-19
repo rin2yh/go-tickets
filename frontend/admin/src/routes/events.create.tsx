@@ -1,4 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Events } from "../pages/event-create";
+import { EventCreatePage } from "../pages/event-create";
 
-export const Route = createFileRoute("/events/create")({ component: Events });
+export const Route = createFileRoute("/events/create")({ component: EventCreatePage });

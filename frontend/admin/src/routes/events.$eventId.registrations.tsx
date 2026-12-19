@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Registrations } from "../pages/event-registrations";
+import { EventRegistrationsPage } from "../pages/event-registrations";
 
 export const Route = createFileRoute("/events/$eventId/registrations")({
   // oxlint-disable-next-line no-restricted-types
@@ -15,7 +15,7 @@ function EventRegistrationsRoute() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   return (
-    <Registrations
+    <EventRegistrationsPage
       eventId={eventId}
       {...search}
       onSearchChange={(next) => void navigate({ search: (old) => ({ ...old, ...next }) })}

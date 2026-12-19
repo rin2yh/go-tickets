@@ -12,11 +12,11 @@ import { NetworkError } from "../../../shared/lib/network";
 export const CHECK_IN_PAGE_SIZE = 50;
 const REFETCH_INTERVAL_MS = 15_000;
 
-export function checkInsQueryKey(eventId: string) {
+export function checkInsKey(eventId: string) {
   return ["admin", "events", eventId, "check-ins"] as const;
 }
 
-export function buildCheckInsQueryOptions(
+export function checkInsQueryOptions(
   eventId: string,
   q: string,
   page: number,
@@ -49,7 +49,7 @@ export function buildCheckInsQueryOptions(
   }
 
   return queryOptions({
-    queryKey: [...checkInsQueryKey(eventId), q, page] as const,
+    queryKey: [...checkInsKey(eventId), q, page] as const,
     queryFn: async () => Result.unwrap(await load()),
     retry: false,
     refetchInterval: REFETCH_INTERVAL_MS,

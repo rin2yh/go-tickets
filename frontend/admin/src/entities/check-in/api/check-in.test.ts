@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { Result } from "@praha/byethrow";
-import { buildCheckInsQueryOptions, resolveCheckInToken, updateCheckIn } from "./check-in";
+import { checkInsQueryOptions, resolveCheckInToken, updateCheckIn } from "./check-in";
 import { NetworkError } from "../../../shared/lib/network";
 
 const token = async () => "token";
 
 const execute = (q = "") =>
   new QueryClient({ defaultOptions: { queries: { retry: false } } }).fetchQuery(
-    buildCheckInsQueryOptions("42", q, 2, token),
+    checkInsQueryOptions("42", q, 2, token),
   );
 
 afterEach(() => {
@@ -29,7 +29,7 @@ describe("check-in query", () => {
   });
 
   it("refetches periodically for other devices", () => {
-    expect(buildCheckInsQueryOptions("42", "", 1, token).refetchInterval).toBe(15_000);
+    expect(checkInsQueryOptions("42", "", 1, token).refetchInterval).toBe(15_000);
   });
 
   it("returns a failure for an unsuccessful response", async () => {

@@ -29,8 +29,8 @@ import { Label } from "@go-tickets/ui/components/label";
 import { NativeSelect, NativeSelectOption } from "@go-tickets/ui/components/native-select";
 import { Textarea } from "@go-tickets/ui/components/textarea";
 import {
-  buildEventQueryOptions,
-  buildEventsQueryOptions,
+  eventKey,
+  eventListKey,
   deleteErrorMessage,
   deleteEvent,
   EventInputError,
@@ -54,7 +54,7 @@ interface BasicForm {
   publicationStatus: "draft" | "published";
 }
 
-export function BasicInformation({ eventId }: { eventId: string }) {
+export function EventBasicPage({ eventId }: { eventId: string }) {
   const {
     form,
     update,
@@ -272,11 +272,11 @@ function DeleteEvent({ eventId }: { eventId: string }) {
     mutationFn: async () => Result.unwrap(await deleteEvent(getToken, event.id)),
     onSuccess: async () => {
       queryClient.removeQueries({
-        queryKey: buildEventQueryOptions(eventId, getToken).queryKey,
+        queryKey: eventKey(eventId),
         exact: true,
       });
       await queryClient.invalidateQueries({
-        queryKey: buildEventsQueryOptions(getToken).queryKey,
+        queryKey: eventListKey(),
         exact: true,
       });
       await navigate({ to: "/events" });
@@ -371,7 +371,7 @@ function useBasicInformation(eventId: string) {
       const refresh = await Result.try({
         try: async () => {
           await queryClient.invalidateQueries(
-            { queryKey: buildEventQueryOptions(eventId, getToken).queryKey, exact: true },
+            { queryKey: eventKey(eventId), exact: true },
             { throwOnError: true },
           );
         },

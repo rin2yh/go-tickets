@@ -34,7 +34,7 @@ interface EventForm {
   publicationStatus: "draft" | "published";
 }
 
-export function Events() {
+export function EventCreatePage() {
   const { form, update, fieldErrors, formError, busy, create } = useEventCreation();
 
   return (

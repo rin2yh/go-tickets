@@ -5,11 +5,11 @@ import { Alert } from "@go-tickets/ui/components/alert";
 import { Badge } from "@go-tickets/ui/components/badge";
 import { Button } from "@go-tickets/ui/components/button";
 
-import { type EventSummary, buildEventsQueryOptions } from "../../../entities/event";
+import { type EventSummary, eventsQueryOptions } from "../../../entities/event";
 import { formatJST } from "../../../shared/lib/datetime";
-export function Events() {
+export function EventListPage() {
   const { getToken } = useAuth();
-  const eventsQuery = useQuery(buildEventsQueryOptions(getToken));
+  const eventsQuery = useQuery(eventsQueryOptions(getToken));
   return (
     <main className="mx-auto w-full max-w-[1120px] px-4 py-8 sm:px-6">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

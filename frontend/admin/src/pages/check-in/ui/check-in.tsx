@@ -9,16 +9,16 @@ import { Input } from "@go-tickets/ui/components/input";
 import { Label } from "@go-tickets/ui/components/label";
 import { NativeSelect, NativeSelectOption } from "@go-tickets/ui/components/native-select";
 import { Progress } from "@go-tickets/ui/components/progress";
-import { buildEventsQueryOptions } from "../../../entities/event";
+import { eventsQueryOptions } from "../../../entities/event";
 import {
   type Attendee,
   type CheckInAction,
   CHECK_IN_PAGE_SIZE,
-  buildCheckInsQueryOptions,
-  checkInsQueryKey,
+  checkInsQueryOptions,
+  checkInsKey,
   updateCheckIn,
 } from "../../../entities/check-in";
-import { formatCheckedInAt } from "./checked-in-at";
+import { formatCheckedInAt } from "../model/checked-in-at";
 import { QrCheckIn } from "./qr-check-in";
 
 export interface CheckInSearchChange {
@@ -27,14 +27,14 @@ export interface CheckInSearchChange {
   page?: number;
 }
 
-export interface CheckInProps {
+export interface CheckInPageProps {
   eventId: string;
   q: string;
   page: number;
   onSearchChange: (next: CheckInSearchChange) => void;
 }
 
-export function CheckIn({ eventId, q, page, onSearchChange }: CheckInProps) {
+export function CheckInPage({ eventId, q, page, onSearchChange }: CheckInPageProps) {
   return (
     <main className="mx-auto w-full max-w-[1120px] px-4 py-8 md:px-6 md:py-[34px] md:pb-[72px]">
       <h1 className="mb-6 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
@@ -65,7 +65,7 @@ export function CheckIn({ eventId, q, page, onSearchChange }: CheckInProps) {
 
 function EventPicker({ eventId, onChange }: { eventId: string; onChange: (id: string) => void }) {
   const { getToken } = useAuth();
-  const events = useQuery(buildEventsQueryOptions(getToken));
+  const events = useQuery(eventsQueryOptions(getToken));
   if (events.isError)
     return (
       <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-3">
@@ -100,7 +100,7 @@ function EventPicker({ eventId, onChange }: { eventId: string; onChange: (id: st
 
 type CheckInMode = "search" | "qr";
 
-function CheckInBoard(props: CheckInProps) {
+function CheckInBoard(props: CheckInPageProps) {
   const [mode, setMode] = useState<CheckInMode>("search");
   return (
     <div className="space-y-5">
@@ -142,10 +142,10 @@ function ModeSwitch({
   );
 }
 
-function SearchCheckIn({ eventId, q, page, onSearchChange }: CheckInProps) {
+function SearchCheckIn({ eventId, q, page, onSearchChange }: CheckInPageProps) {
   const { getToken } = useAuth();
   const checkIns = useQuery({
-    ...buildCheckInsQueryOptions(eventId, q, page, getToken),
+    ...checkInsQueryOptions(eventId, q, page, getToken),
     placeholderData: keepPreviousData,
   });
   const data = checkIns.data;
@@ -240,7 +240,7 @@ function AttendeeRow({ eventId, attendee }: { eventId: string; attendee: Attende
   const mutation = useMutation({
     mutationFn: async (action: CheckInAction) =>
       Result.unwrap(await updateCheckIn(getToken, eventId, attendee.registration_id, action)),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: checkInsQueryKey(eventId) }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: checkInsKey(eventId) }),
   });
   const name = attendee.name || "名前未設定";
   const checkedIn = attendee.checked_in_at !== null;

@@ -9,11 +9,11 @@ import { Input } from "@go-tickets/ui/components/input";
 import { Label } from "@go-tickets/ui/components/label";
 import {
   type ResolvedCheckInToken,
-  checkInsQueryKey,
+  checkInsKey,
   resolveCheckInToken,
   updateCheckIn,
 } from "../../../entities/check-in";
-import { formatCheckedInAt } from "./checked-in-at";
+import { formatCheckedInAt } from "../model/checked-in-at";
 import { QrScanner } from "./qr-scanner";
 import { NetworkError } from "../../../shared/lib/network";
 
@@ -34,7 +34,7 @@ export function QrCheckIn({
   const confirm = useMutation({
     mutationFn: async (registrationId: number) =>
       Result.unwrap(await updateCheckIn(getToken, eventId, registrationId, "check-in", "qr")),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: checkInsQueryKey(eventId) }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: checkInsKey(eventId) }),
   });
 
   useEffect(() => inputRef.current?.focus(), []);
