@@ -1,7 +1,8 @@
 #!/bin/sh
-# Builds the Go part of a Worker (runtime JS and app.wasm) into backend/build/<app>.
-# The frontend assets are built separately.
 set -eu
+
+# Worker の Go の部分（Worker の JS と app.wasm）を backend/build/<app> にビルドする。
+# frontend の assets は別にビルドする。
 
 app="${1:-}"
 

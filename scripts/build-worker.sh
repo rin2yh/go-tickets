@@ -22,4 +22,4 @@ cd "$(dirname "$0")/.."
   pnpm run "build:$app"
 )
 
-scripts/build-worker-go.sh "$app"
+sh scripts/build-worker-go.sh "$app"
