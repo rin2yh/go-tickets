@@ -20,4 +20,6 @@ paths:
 - ルートツリーを使う結合テストも画面実装の隣に置き、共通の認証モックと描画基盤は `test/event-page.tsx` を使う。
 - widgets・features の導入や共通化は、実際の再利用と責務に基づいて判断する。
 - `routeTree.gen.ts` は自動生成する。
-- Oxlint のルールは無効化しない。
+- Oxlint のルールは無効化しない。例外は次の 2 つだけで、その行に `oxlint-disable-next-line` を書く。
+  - `routes/` の `validateSearch` の引数の `no-restricted-types`。TanStack Router は URL の検索条件を `Record<string, unknown>` で渡し、`unknown` を使わずに受ける型がない。
+  - `main.tsx` の CSS の import の `import/no-unassigned-import`。スタイルは副作用だけの import で読み込む。
