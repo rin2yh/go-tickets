@@ -77,7 +77,7 @@ func TestSQLCommand(t *testing.T) {
 		if err := c.Register(ctx, typeID, "user"); !errors.Is(err, ticket.ErrUnpublished) {
 			t.Fatalf("draft registration error = %v", err)
 		}
-		if _, err := eq.Event(ctx, eventID); !errors.Is(err, sql.ErrNoRows) {
+		if _, err := eq.Event(ctx, eventID); !errors.Is(err, event.ErrNotFound) {
 			t.Fatalf("public draft lookup error = %v", err)
 		}
 		if _, err := eq.AdminEvent(ctx, eventID); err != nil {

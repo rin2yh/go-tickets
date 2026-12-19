@@ -46,7 +46,7 @@ func (s SQLQuery) one(ctx context.Context, id int64, admin bool) (Event, error) 
 		return Event{}, fmt.Errorf("event query: %w", err)
 	}
 	if len(items) == 0 {
-		return Event{}, sql.ErrNoRows
+		return Event{}, ErrNotFound
 	}
 	return items[0], nil
 }

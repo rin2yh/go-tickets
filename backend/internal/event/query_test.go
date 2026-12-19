@@ -2,7 +2,6 @@ package event_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"reflect"
 	"testing"
@@ -83,12 +82,12 @@ func TestEvents(t *testing.T) {
 			t.Fatalf("AdminEvent() = %#v, %v", got, err)
 		}
 	})
-	if _, err := query.Event(ctx, draftID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := query.Event(ctx, draftID); !errors.Is(err, event.ErrNotFound) {
 		t.Fatalf("public draft lookup error = %v", err)
 	}
 }
 
-// TestQueryDatabaseErrors は、DB の失敗を、見つからない（sql.ErrNoRows）と取り違えずに返すことを確かめる。
+// TestQueryDatabaseErrors は、DB の失敗を、見つからない（ErrNotFound）と取り違えずに返すことを確かめる。
 func TestQueryDatabaseErrors(t *testing.T) {
 	db := store.NewDB(t)
 	if err := db.Close(); err != nil {
@@ -98,7 +97,7 @@ func TestQueryDatabaseErrors(t *testing.T) {
 	if got, err := query.Events(ctx); err == nil || got != nil {
 		t.Fatalf("Events() = %#v, %v; want an error", got, err)
 	}
-	if _, err := query.Event(ctx, 1); err == nil || errors.Is(err, sql.ErrNoRows) {
+	if _, err := query.Event(ctx, 1); err == nil || errors.Is(err, event.ErrNotFound) {
 		t.Fatalf("Event() error = %v; want a database error", err)
 	}
 }
