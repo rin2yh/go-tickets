@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/stephenafamo/bob"
 
@@ -18,10 +17,7 @@ import (
 func (s SQLCommand) CheckIn(ctx context.Context, eventID, registrationID int64, adminUserID, method string) (CheckIn, error) {
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO check_ins(registration_id, checked_in_by, method) SELECT r.id, ?, ? FROM registrations r JOIN ticket_types t ON t.id = r.ticket_type_id WHERE r.id = ? AND t.event_id = ? ON CONFLICT(registration_id) DO NOTHING`, adminUserID, method, registrationID, eventID)
 	if err != nil {
-		if strings.Contains(err.Error(), "registration_not_active") {
-			return CheckIn{}, ErrNotActive
-		}
-		return CheckIn{}, fmt.Errorf("check in: %w", err)
+		return CheckIn{}, dbError("check in", err)
 	}
 	checkedInAt, err := query.CheckedInAt(registrationID, eventID).One(ctx, bob.NewDB(s.DB))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -44,7 +40,7 @@ func (s SQLCommand) Undo(ctx context.Context, eventID, registrationID int64) err
 		return fmt.Errorf("undo check-in lookup: %w", err)
 	}
 	if _, err := s.DB.ExecContext(ctx, `DELETE FROM check_ins WHERE registration_id = ?`, registrationID); err != nil {
-		return fmt.Errorf("undo check-in: %w", err)
+		return dbError("undo check-in", err)
 	}
 	return nil
 }
