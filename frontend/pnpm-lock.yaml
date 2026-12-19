@@ -329,6 +329,9 @@ importers:
       dotenv:
         specifier: ^18.0.5
         version: 18.0.10
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
 
   public:
     dependencies:
@@ -442,6 +445,9 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))
