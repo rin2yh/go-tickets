@@ -215,6 +215,28 @@ describe("参加者の一覧", () => {
     );
   });
 
+  it.each([
+    ["1.5", 1],
+    ["2.9", 2],
+    ["0", 1],
+    ["-3", 1],
+    ["abc", 1],
+  ])("URL の page=%s は、ページ %i として取る", async (raw, want) => {
+    const page = { items: [], total: 120, active: 100, cancelled: 20, capacity: 200 };
+    const { router, fetchMock } = await renderRegistrations(
+      `/events/42/registrations?status=active&ticket=all&page=${raw}`,
+      () => Response.json(page),
+    );
+
+    expect(router.state.location.search).toMatchObject({ page: want });
+    await waitFor(() =>
+      expect(registrationUrls(fetchMock)).toEqual([
+        expect.stringContaining(`status=active&ticket=all&page=${want}`),
+      ]),
+    );
+    expect(await screen.findByText(`${want} / 3`)).toBeTruthy();
+  });
+
   it("一覧を取得できなければ、エラーを出す", async () => {
     await renderRegistrations(
       "/events/42/registrations?status=active&ticket=all&page=1",

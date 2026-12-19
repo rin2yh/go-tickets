@@ -7,7 +7,8 @@ export const Route = createFileRoute("/events/$eventId")({
     tab: search.tab === "tickets" ? ("tickets" as const) : ("basic" as const),
     status: search.status === "cancelled" ? ("cancelled" as const) : ("active" as const),
     ticket: typeof search.ticket === "string" ? search.ticket : "all",
-    page: Math.max(1, Number(search.page) || 1),
+    // check-in と同じく整数に丸める。小数のまま API に渡すと invalid_page になる。
+    page: Math.max(1, Math.floor(Number(search.page)) || 1),
   }),
   component: EventDetailRoute,
 });
