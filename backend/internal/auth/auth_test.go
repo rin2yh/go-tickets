@@ -25,7 +25,9 @@ func TestAuthenticator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keyID := "auth-test-key"
+	// clerk-sdk-go は JWKS を Clerk の URL と秘密鍵ごとにプロセスの中で 1 時間覚える。
+	// 走るたびに新しい鍵を作るので、kid も変えて覚えた古い鍵に当たらないようにする（-count=2 など）。
+	keyID := "auth-test-key-" + rand.Text()
 	jwkSet, err := json.Marshal(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: keyID, Algorithm: string(jose.RS256), Use: "sig"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -335,7 +337,8 @@ func TestNewUsesClerkAPIByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keyID := "auth-default-url-key"
+	// 既定の URL と固定の秘密鍵では JWKS のキャッシュの範囲が毎回同じになるので、kid を走るたびに変える。
+	keyID := "auth-default-url-key-" + rand.Text()
 	jwkSet, err := json.Marshal(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: keyID, Algorithm: string(jose.RS256), Use: "sig"}}})
 	if err != nil {
 		t.Fatal(err)
