@@ -210,7 +210,11 @@ function useTicketSettings(eventId: string) {
     onError: (error, id) => setFormErrors(id, { fields: {}, form: error.message }),
     onSuccess: async (_, id) => {
       setNotice("チケット種別を削除しました。");
-      setEditing(({ [id]: _removed, ...rest }) => rest);
+      setEditing((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
       await refreshEvent();
     },
   });
