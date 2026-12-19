@@ -37,9 +37,7 @@ describe("registration query", () => {
       throw new Error("token unavailable");
     });
 
-    await expect(execute(queryWithRejectedToken)).rejects.toThrow(
-      "通信に失敗しました。接続を確かめて、もう一度お試しください",
-    );
+    await expect(execute(queryWithRejectedToken)).rejects.toThrow("参加者を読み込めません");
   });
 
   it("surfaces network failures", async () => {

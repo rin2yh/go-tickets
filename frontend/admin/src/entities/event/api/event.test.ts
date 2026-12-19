@@ -48,7 +48,7 @@ describe("event API results", () => {
       vi.fn().mockResolvedValue(Response.json({ error: code }, { status: 400 })),
     );
 
-    const result = await createEvent(async () => null, {
+    const result = await createEvent(async () => "token", {
       name: "Event",
       description: "",
       starts_at: null,
@@ -67,7 +67,7 @@ describe("event API results", () => {
       vi.fn().mockResolvedValue(new Response("invalid json", { status: 400 })),
     );
 
-    const result = await createEvent(async () => null, {
+    const result = await createEvent(async () => "token", {
       name: "Event",
       description: "",
       starts_at: null,
@@ -83,7 +83,7 @@ describe("event API results", () => {
   it("requires an id in a successful create response", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({})));
 
-    const result = await createEvent(async () => null, {
+    const result = await createEvent(async () => "token", {
       name: "Event",
       description: "",
       starts_at: null,
@@ -108,7 +108,7 @@ describe("event API results", () => {
   it("returns an HTTP failure when loading the event list", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
 
-    const result = await fetchEvents(async () => null);
+    const result = await fetchEvents(async () => "token");
 
     expectFailureMessage(result, "イベントを読み込めません");
   });
@@ -134,7 +134,7 @@ describe("event API results", () => {
       vi.fn().mockResolvedValue(Response.json({ error: code }, { status: 400 })),
     );
 
-    const result = await saveEventChange(async () => null, "/api/events/42", "PUT", {});
+    const result = await saveEventChange(async () => "token", "/api/events/42", "PUT", {});
 
     expectFailureMessage(result, message);
   });
@@ -145,7 +145,7 @@ describe("event API results", () => {
       vi.fn().mockResolvedValue(new Response("invalid json", { status: 400 })),
     );
 
-    const result = await saveEventChange(async () => null, "/api/events/42", "PUT", {});
+    const result = await saveEventChange(async () => "token", "/api/events/42", "PUT", {});
 
     expectFailureMessage(result, "保存できませんでした");
   });
@@ -224,7 +224,7 @@ describe("event API field errors", () => {
     );
 
     expectFieldError(
-      await createEvent(async () => null, { ...draft, ...override }),
+      await createEvent(async () => "token", { ...draft, ...override }),
       fields,
       message,
     );
@@ -259,7 +259,7 @@ describe("event API field errors", () => {
     );
 
     expectFieldError(
-      await saveEventChange(async () => null, "/api/events/42", "PUT", body),
+      await saveEventChange(async () => "token", "/api/events/42", "PUT", body),
       fields,
       message,
     );
@@ -269,7 +269,7 @@ describe("event API field errors", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue("offline"));
 
     expectFieldError(
-      await createEvent(async () => null, draft),
+      await createEvent(async () => "token", draft),
       undefined,
       "通信に失敗しました。接続を確かめて、もう一度お試しください",
     );
@@ -289,7 +289,7 @@ describe("ticket API field errors", () => {
       vi.fn().mockResolvedValue(Response.json({ error: code }, { status: 400 })),
     );
 
-    const result = await saveEventChange(async () => null, "/api/ticket-types/9", "PUT", {});
+    const result = await saveEventChange(async () => "token", "/api/ticket-types/9", "PUT", {});
 
     expect(Result.isFailure(result)).toBe(true);
     if (Result.isFailure(result)) {
@@ -332,20 +332,20 @@ describe("delete API results", () => {
       vi.fn().mockResolvedValue(Response.json({ error: code }, { status: 409 })),
     );
 
-    expectFailureMessage(await deleteEvent(async () => null, 42), message);
+    expectFailureMessage(await deleteEvent(async () => "token", 42), message);
   });
 
   it("maps delete HTTP errors when the response body is invalid JSON", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("oops", { status: 500 })));
 
-    expectFailureMessage(await deleteTicketType(async () => null, 7), "削除できませんでした");
+    expectFailureMessage(await deleteTicketType(async () => "token", 7), "削除できませんでした");
   });
 
   it("returns delete network failures as Result failures", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue("offline"));
 
     expectFailureMessage(
-      await deleteEvent(async () => null, 42),
+      await deleteEvent(async () => "token", 42),
       "通信に失敗しました。接続を確かめて、もう一度お試しください",
     );
   });

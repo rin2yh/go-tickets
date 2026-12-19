@@ -1,6 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 import { Result } from "@praha/byethrow";
-import { NetworkError } from "../../../shared/lib/network";
+import { fetchWithToken, type TokenGetter } from "../../../shared/lib/network";
+
+const LOAD_FAILURE_MESSAGE = "参加者を読み込めません";
 
 interface RegistrationPage {
   items: { name: string; ticket_type_id: number; ticket_name: string; created_at: string }[];
@@ -15,29 +17,24 @@ export function registrationsQueryOptions(
   status: "active" | "cancelled",
   ticket: string,
   page: number,
-  getToken: () => Promise<string | null>,
+  getToken: TokenGetter,
 ) {
   function load() {
     return Result.pipe(
-      Result.try({
-        try: async () => {
-          const token = await getToken();
-          return fetch(
-            `/api/admin/events/${eventId}/registrations?status=${status}&ticket=${ticket}&page=${page}`,
-            { headers: { Authorization: `Bearer ${token ?? ""}` } },
-          );
-        },
-        catch: (error) => new NetworkError(error),
-      }),
+      fetchWithToken(
+        getToken,
+        LOAD_FAILURE_MESSAGE,
+        `/api/admin/events/${eventId}/registrations?status=${status}&ticket=${ticket}&page=${page}`,
+      ),
       Result.andThen((response) => {
-        if (!response.ok) return Result.fail(new Error("参加者を読み込めません"));
+        if (!response.ok) return Result.fail(new Error(LOAD_FAILURE_MESSAGE));
 
         return Result.try({
           try: async () => {
             const registrationPage: RegistrationPage = await response.json();
             return registrationPage;
           },
-          catch: (error) => new Error("参加者を読み込めません", { cause: error }),
+          catch: (error) => new Error(LOAD_FAILURE_MESSAGE, { cause: error }),
         });
       }),
     );

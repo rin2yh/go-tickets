@@ -1,3 +1,4 @@
+// admin の shared/lib/network/fetch-with-token.ts と同じ内容。直すときは両方を直す。
 import { Result } from "@praha/byethrow";
 import { NetworkError } from "./network-error";
 
