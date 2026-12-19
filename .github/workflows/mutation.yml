@@ -1,6 +1,7 @@
 name: Mutation testing
 
 # backend の変異テスト（gomu）。結果は mutation-report.json を artifact に残すだけで、閾値では落とさない。
+# PR では結果を PR のコメント（1 つを更新し続ける）にも載せる。
 # 必須チェックにはしない。走らせ方と生き残りの扱いは .claude/rules/mutation-test.md を参照。
 on:
   pull_request:
@@ -8,6 +9,7 @@ on:
       - backend/**
       - .gomuignore
       - .github/workflows/mutation.yml
+      - scripts/mutation-comment.sh
   schedule:
     # 毎週月曜 03:17 JST
     - cron: '17 18 * * 0'
@@ -21,12 +23,16 @@ jobs:
     permissions: &read-contents
       contents: read
     timeout-minutes: 60
+    outputs:
+      gomu: ${{ steps.gomu.outcome }}
     concurrency:
       group: mutation-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Fetch the base commit
         run: git fetch --depth=1 origin "$BASE_SHA"
         env:
@@ -36,6 +42,7 @@ jobs:
         with:
           go-version-file: backend/go.mod
       - name: Run gomu on changed files
+        id: gomu
         # 変異テストの失敗で PR を止めない。
         continue-on-error: true
         # gomu は対象のパスの直下の .git で差分を取るので、リポジトリの根（..）を対象にする。
@@ -51,6 +58,75 @@ jobs:
           path: backend/mutation-report.json
           retention-days: 14
           if-no-files-found: ignore
+
+  # gomu は PR のコードを動かすので、書き込みのトークンを持たせない。コメントは別の job で書く。
+  comment:
+    name: Comment mutation report
+    needs: changed
+    # fork からの PR はトークンが読み取りだけなので、コメントを飛ばす。
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: *ubuntu
+    permissions:
+      # この実行の artifact と、main の週次の実行の artifact を読む。
+      actions: read
+      contents: read
+      pull-requests: write
+    timeout-minutes: 10
+    concurrency:
+      group: mutation-comment-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # 生き残った変異の行を載せるため、Go のソースも読む（動かさない）。
+          sparse-checkout: |
+            /scripts/mutation-comment.sh
+            /backend/**/*.go
+          sparse-checkout-cone-mode: false
+      - name: Download reports
+        # 対象のファイルが無い PR では報告が無い。main の基準は週次（または手動）の全体の実行のうち、成功した最新のもの。
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name mutation-report-changed --dir reports/pr ||
+            echo "No mutation report for this pull request."
+          base=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow mutation.yml --branch main --status success --limit 20 \
+            --json databaseId,event,headSha,createdAt \
+            --jq '[.[] | select(.event != "pull_request")][0] // empty | "\(.databaseId) \(.createdAt[0:10]) \(.headSha)"')
+          if [ -n "$base" ]; then
+            read -r run_id day sha <<< "$base"
+            if gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name mutation-report-full --dir reports/main; then
+              {
+                echo "BASE_DATE=$day"
+                echo "BASE_SHA=$sha"
+              } >> "$GITHUB_ENV"
+            fi
+          fi
+      - name: Write comment
+        run: scripts/mutation-comment.sh reports/pr/mutation-report.json reports/main/mutation-report.json > comment.md
+        env:
+          GOMU_OUTCOME: ${{ needs.changed.outputs.gomu }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - name: Post or update comment
+        # 目印を含む github-actions[bot] のコメントがあれば更新する。無ければ、報告があるときだけ新しく出す。
+        run: |
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- mutation-report -->"))) | .id' | sed -n 1p)
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@comment.md > /dev/null
+            echo "Updated comment $id."
+          elif [ -s reports/pr/mutation-report.json ] || [ "$GOMU_OUTCOME" = failure ]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -F body=@comment.md > /dev/null
+            echo "Posted a comment."
+          else
+            echo "No mutation targets; no comment to post."
+          fi
+        env:
+          GOMU_OUTCOME: ${{ needs.changed.outputs.gomu }}
 
   full:
     name: Mutation test all backend files
