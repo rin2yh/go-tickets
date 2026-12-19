@@ -105,22 +105,16 @@ fi
 [tasks.build-public]
 description = "Build Public Worker and Astro assets"
 hide = true
-dir = "backend"
 run = '''
-go tool workers-assets-gen -mode=go -o build/public
-mv build/public/worker.mjs build/public/worker-runtime.mjs
-GOOS=js GOARCH=wasm go build -trimpath -buildvcs=false -ldflags='-s -w' -o build/public/app.wasm ./cmd/public
+scripts/build-worker-go.sh public
 mise run build-public-assets
 '''
 
 [tasks.build-admin]
 description = "Build Admin Worker and SPA assets"
 hide = true
-dir = "backend"
 run = '''
-go tool workers-assets-gen -mode=go -o build/admin
-mv build/admin/worker.mjs build/admin/worker-runtime.mjs
-GOOS=js GOARCH=wasm go build -trimpath -buildvcs=false -ldflags='-s -w' -o build/admin/app.wasm ./cmd/admin
+scripts/build-worker-go.sh admin
 mise run build-admin-assets
 '''
 
