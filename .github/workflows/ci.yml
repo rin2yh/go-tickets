@@ -32,6 +32,11 @@ jobs:
       - name: Lint ${{ matrix.app }}
         run: pnpm --filter @go-tickets/${{ matrix.app }} lint
         working-directory: frontend
+      # frontend 全体の整形と型の検査は、行を 1 つに決めて e2e の行で流す。
+      - name: Check frontend format and types
+        if: matrix.app == 'e2e'
+        run: pnpm run format:check && pnpm run typecheck
+        working-directory: frontend
 
   frontend-test:
     name: Test frontend ${{ matrix.app }}
