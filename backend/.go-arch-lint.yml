@@ -21,6 +21,9 @@ components:
     in: internal/profile
   checkin:
     in: internal/checkin
+  # bob の生成モデル（migrations/*.sql から全テーブルを生成）。どのコンポーネントにも依存しない。
+  dbmodel:
+    in: internal/dbmodel
   http:
     in: x/http
   test:
@@ -42,22 +45,27 @@ deps:
 
   auth:
     mayDependOn:
+      - dbmodel
       - http
 
   ticket:
     mayDependOn:
+      - dbmodel
       - http
 
   profile:
     mayDependOn:
+      - dbmodel
       - http
 
   checkin:
     mayDependOn:
+      - dbmodel
       - http
 
   event:
     mayDependOn:
+      - dbmodel
       - ticket
       - http
 
