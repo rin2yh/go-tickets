@@ -4,13 +4,15 @@
   "type": "module",
   "scripts": {
     "lint": "oxlint . && pnpm --dir .. run format:check && pnpm --dir .. run typecheck",
-    "test": "playwright test"
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@clerk/backend": "^3.21.1",
     "@clerk/testing": "^2.0.0",
     "@playwright/test": "^1.55.0",
     "@types/node": "^26.6.3",
-    "dotenv": "^18.0.5"
+    "dotenv": "^18.0.5",
+    "typescript": "7.0.2"
   }
 }
