@@ -1,1 +1,1 @@
-export { PublicEventDetail, Markdown } from "./ui/public-event-detail";
+export { PublicEventDetail } from "./ui/public-event-detail";

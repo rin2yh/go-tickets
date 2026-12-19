@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Result } from "@praha/byethrow";
 import { fetchPublicEvent, fetchPublicEvents } from "./public-event";
-import { publicEventKeys, publicEventQueryOptions } from "./public-event-query";
+import { publicEventKey, publicEventQueryOptions } from "./public-event-query";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000 } } });
 const wrapper = ({ children }: { children: ReactNode }) =>
@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe("public event queries", () => {
   it("uses a distinct key for each event", () => {
-    expect(publicEventKeys.detail(42)).not.toEqual(publicEventKeys.detail(43));
+    expect(publicEventKey(42)).not.toEqual(publicEventKey(43));
   });
 
   it("leaves request deduplication and caching to TanStack Query", async () => {

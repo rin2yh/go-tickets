@@ -6,7 +6,7 @@ import { Button } from "@go-tickets/ui/components/button";
 import type { PublicTicketType } from "../../../entities/event";
 import { participantNameQueryOptions } from "../../../entities/participant";
 import { useAuthProviderStatus } from "../../../shared/lib/auth";
-import { registrationsQueryOptions, useRegistrationMutation } from "../model/registration-query";
+import { registrationsQueryOptions, useRegistrationMutation } from "../api/registration-query";
 import {
   availabilityStatus,
   cancelBlockReason,

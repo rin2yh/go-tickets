@@ -1,10 +1,9 @@
 import { Result } from "@praha/byethrow";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import { publicEventKeys } from "../../../entities/event";
-import { loadRegistrations, submitRegistration } from "../api/registration";
+import { publicEventKey } from "../../../entities/event";
+import type { TokenGetter } from "../../../shared/lib/network";
 import { checkInTokenKey } from "./check-in-token-query";
-
-type TokenGetter = () => Promise<string | null>;
+import { loadRegistrations, submitRegistration } from "./registration";
 export type RegistrationAction = "register" | "cancel";
 
 export const registrationsKey = (userId: string | null | undefined) =>
@@ -55,7 +54,7 @@ export function useRegistrationMutation({
         ? []
         : [
             queryClient.invalidateQueries(
-              { queryKey: publicEventKeys.detail(eventId) },
+              { queryKey: publicEventKey(eventId) },
               { throwOnError: true },
             ),
           ]),

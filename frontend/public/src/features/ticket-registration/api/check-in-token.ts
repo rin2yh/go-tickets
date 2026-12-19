@@ -1,7 +1,7 @@
 import { Result } from "@praha/byethrow";
-import { NetworkError } from "../../../shared/lib/network";
+import { fetchWithToken, type TokenGetter } from "../../../shared/lib/network";
 
-type TokenGetter = () => Promise<string | null>;
+const failureMessage = "QRコードを表示できません";
 
 // 受付用 QR に載せる値。Admin の読み取り側と同じ接頭辞を使う。
 export function checkInQrPayload(token: string) {
@@ -11,27 +11,10 @@ export function checkInQrPayload(token: string) {
 // 本人の有効な申込に対する受付トークンを取得する。同じ申込には同じトークンが返る。
 export function fetchCheckInToken(getToken: TokenGetter, ticketTypeId: number) {
   return Result.pipe(
-    Result.try({
-      try: () => getToken(),
-      catch: (error) => new Error("通信に失敗しました", { cause: error }),
-    }),
-    Result.andThen((token) => {
-      if (!token) {
-        return Result.fail(new Error("QRコードを表示できません。ページを再読み込みしてください。"));
-      }
-
-      return Result.try({
-        try: () =>
-          fetch("/api/check-in-token", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ ticket_type_id: ticketTypeId }),
-          }),
-        catch: (error) => new NetworkError(error),
-      });
+    fetchWithToken(getToken, failureMessage, "/api/check-in-token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticket_type_id: ticketTypeId }),
     }),
     Result.andThen((response) => {
       const payload = Result.try({
@@ -39,7 +22,7 @@ export function fetchCheckInToken(getToken: TokenGetter, ticketTypeId: number) {
           const result: { token?: string; error?: string } = await response.json();
           return result;
         },
-        catch: (error) => new Error("通信に失敗しました", { cause: error }),
+        catch: (error) => new Error(failureMessage, { cause: error }),
       });
 
       if (!response.ok) {
@@ -57,7 +40,7 @@ export function fetchCheckInToken(getToken: TokenGetter, ticketTypeId: number) {
         Result.andThen((result) =>
           result.token
             ? Result.succeed(result.token)
-            : Result.fail(new Error("QRコードを表示できません。もう一度お試しください。")),
+            : Result.fail(new Error(`${failureMessage}。もう一度お試しください。`)),
         ),
       );
     }),
