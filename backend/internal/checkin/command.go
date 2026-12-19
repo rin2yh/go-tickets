@@ -6,6 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/stephenafamo/bob"
+
+	"github.com/rin2yh/go-tickets/internal/checkin/query"
 )
 
 // CheckIn records the check-in once, with the method (name search or QR) it came
@@ -19,26 +23,25 @@ func (s SQLCommand) CheckIn(ctx context.Context, eventID, registrationID int64, 
 		}
 		return CheckIn{}, fmt.Errorf("check in: %w", err)
 	}
-	result := CheckIn{RegistrationID: registrationID}
-	err = s.DB.QueryRowContext(ctx, `SELECT c.checked_in_at FROM check_ins c JOIN registrations r ON r.id = c.registration_id JOIN ticket_types t ON t.id = r.ticket_type_id WHERE c.registration_id = ? AND t.event_id = ?`, registrationID, eventID).Scan(&result.CheckedInAt)
+	checkedInAt, err := query.CheckedInAt(registrationID, eventID).One(ctx, bob.NewDB(s.DB))
 	if errors.Is(err, sql.ErrNoRows) {
 		return CheckIn{}, ErrNotFound
 	}
 	if err != nil {
 		return CheckIn{}, fmt.Errorf("check in lookup: %w", err)
 	}
-	return result, nil
+	return CheckIn{RegistrationID: registrationID, CheckedInAt: checkedInAt}, nil
 }
 
 // Undo removes the check-in. Undoing a registration that is not checked in succeeds,
 // so a retried request after a lost response does not fail.
 func (s SQLCommand) Undo(ctx context.Context, eventID, registrationID int64) error {
-	var exists bool
-	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM registrations r JOIN ticket_types t ON t.id = r.ticket_type_id WHERE r.id = ? AND t.event_id = ?)`, registrationID, eventID).Scan(&exists); err != nil {
-		return fmt.Errorf("undo check-in lookup: %w", err)
-	}
-	if !exists {
+	_, err := query.EventRegistration(registrationID, eventID).One(ctx, bob.NewDB(s.DB))
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("undo check-in lookup: %w", err)
 	}
 	if _, err := s.DB.ExecContext(ctx, `DELETE FROM check_ins WHERE registration_id = ?`, registrationID); err != nil {
 		return fmt.Errorf("undo check-in: %w", err)

@@ -7,6 +7,11 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+
+	"github.com/stephenafamo/bob"
+
+	"github.com/rin2yh/go-tickets/internal/checkin/query"
+	"github.com/rin2yh/go-tickets/internal/dbmodel"
 )
 
 const (
@@ -82,14 +87,14 @@ func (s SQLTokens) Issue(ctx context.Context, userID string, ticketTypeID int64,
 // Otherwise it moves the row to the current key; settled is false when another
 // request replaced the row first, so the caller reads the winner's row again.
 func (s SQLTokens) currentToken(ctx context.Context, current Key, registrationID int64, userID string) (string, bool, error) {
-	var version, storedSalt string
-	err := s.DB.QueryRowContext(ctx, `SELECT k.key_version, k.salt FROM check_in_tokens k JOIN registrations r ON r.id = k.registration_id WHERE k.registration_id = ? AND r.user_id = ? AND r.status = 'active'`, registrationID, userID).Scan(&version, &storedSalt)
+	row, err := query.ActiveToken(registrationID, userID).One(ctx, bob.NewDB(s.DB))
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, ErrNotFound
 	}
 	if err != nil {
 		return "", false, fmt.Errorf("check-in token lookup: %w", err)
 	}
+	version, storedSalt := row.KeyVersion, row.Salt
 	if version == current.Version {
 		salt, err := base64.RawURLEncoding.DecodeString(storedSalt)
 		if err != nil {
@@ -125,11 +130,11 @@ func (s SQLTokens) recordKey(ctx context.Context, key Key) error {
 	if _, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO check_in_key_versions(version, fingerprint) VALUES (?, ?)`, key.Version, key.fingerprint()); err != nil {
 		return fmt.Errorf("check-in key version record: %w", err)
 	}
-	var fingerprint string
-	if err := s.DB.QueryRowContext(ctx, `SELECT fingerprint FROM check_in_key_versions WHERE version = ?`, key.Version).Scan(&fingerprint); err != nil {
+	recorded, err := dbmodel.FindCheckInKeyVersion(ctx, bob.NewDB(s.DB), key.Version, "fingerprint")
+	if err != nil {
 		return fmt.Errorf("check-in key version lookup: %w", err)
 	}
-	if fingerprint != key.fingerprint() {
+	if recorded.Fingerprint != key.fingerprint() {
 		return ErrKeyVersionReused
 	}
 	return nil

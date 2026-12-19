@@ -24,6 +24,9 @@ components:
   # bob の生成モデル（migrations/*.sql から全テーブルを生成）。どのコンポーネントにも依存しない。
   dbmodel:
     in: internal/dbmodel
+  # checkin の SQL ファイル（*.sql）から bob が生成したクエリ。どのコンポーネントにも依存しない。
+  checkin-query:
+    in: internal/checkin/query
   # event の SQL ファイル（*.sql）から bob が生成したクエリ。どのコンポーネントにも依存しない。
   event-query:
     in: internal/event/query
@@ -68,6 +71,7 @@ deps:
   checkin:
     mayDependOn:
       - dbmodel
+      - checkin-query
       - http
 
   event:

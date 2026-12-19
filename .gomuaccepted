@@ -63,7 +63,6 @@ backend/internal/checkin/command.go string_literal return fmt.Errorf("undo check
 backend/internal/checkin/query.go string_literal return result, fmt.Errorf("check-in counts: %w", err)
 backend/internal/checkin/query.go string_literal return result, fmt.Errorf("check-in total: %w", err)
 backend/internal/checkin/query.go string_literal return result, fmt.Errorf("check-in attendees: %w", err)
-backend/internal/checkin/query.go string_literal return result, fmt.Errorf("check-in attendees scan: %w", err)
 backend/internal/checkin/token.go string_literal return "", fmt.Errorf("check-in token registration: %w", err)
 backend/internal/checkin/token.go string_literal return "", fmt.Errorf("check-in token insert: %w", err)
 backend/internal/checkin/token.go string_literal return "", fmt.Errorf("check-in token of registration %d did not settle after %d attempts", registrationID, maxRotationAttempts)
@@ -108,18 +107,20 @@ backend/internal/checkin/token.go empty_block if _, err := s.DB.ExecContext(ctx,
 # checkin の SQLTokens.Resolve: トークンの形が違うときの `if !ok` の中を空に。形の違うトークンのハッシュは保存したどのハッシュにも当たらず、同じく ErrTokenNotFound になる（重ねた検査）
 backend/internal/checkin/token.go empty_block if !ok {
 
-# checkin の SQLQuery.Attendees: 件数・総数の問い合わせの誤りの分岐（条件の置き換え・削除）。同じ表を読むので、1 つ目の問い合わせだけを失敗させられない。分岐を外しても、続く問い合わせが同じく失敗する（重ねた検査）
-backend/internal/checkin/query.go branch_condition if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(c.registration_id) FROM registrations r JOIN ticket_types t ON t.id = r.ticket_type_id LEFT JOIN check_ins c ON c.registration_id = r.id WHERE t.event_id = ? AND r.status = 'active'`, eventID).Scan(&result.Active, &result.CheckedIn); err != nil {
-backend/internal/checkin/query.go empty_block if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(c.registration_id) FROM registrations r JOIN ticket_types t ON t.id = r.ticket_type_id LEFT JOIN check_ins c ON c.registration_id = r.id WHERE t.event_id = ? AND r.status = 'active'`, eventID).Scan(&result.Active, &result.CheckedIn); err != nil {
-backend/internal/checkin/query.go branch_condition if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*)`+from, args...).Scan(&result.Total); err != nil {
-backend/internal/checkin/query.go empty_block if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*)`+from, args...).Scan(&result.Total); err != nil {
+# checkin の SQLQuery.Attendees: 件数・総数・一覧の問い合わせの誤りの分岐（条件の置き換え・削除）。同じ表を読むので、1 つの問い合わせだけを失敗させられない。総数は一覧と同じ生成クエリを数えるので、一覧だけが失敗することもない。分岐を外しても、続く問い合わせが同じく失敗する（重ねた検査）
+backend/internal/checkin/query.go branch_condition if err != nil {
+backend/internal/checkin/query.go empty_block if err != nil {
 
-# checkin の SQLQuery.Attendees: rows.Close の defer の削除、行の Scan の誤りの分岐。Close を外しても結果は変わらない。読む列は NOT NULL か COALESCE・NULL を許す型で、Scan は失敗しない
-backend/internal/checkin/query.go assignment_removal defer func() { _ = rows.Close() }()
-backend/internal/checkin/query.go empty_block defer func() { _ = rows.Close() }()
-backend/internal/checkin/query.go statement_removal defer func() { _ = rows.Close() }()
-backend/internal/checkin/query.go branch_condition if err := rows.Scan(&item.RegistrationID, &item.Name, &item.TicketTypeID, &item.TicketName, &item.CheckedInAt); err != nil {
-backend/internal/checkin/query.go empty_block if err := rows.Scan(&item.RegistrationID, &item.Name, &item.TicketTypeID, &item.TicketName, &item.CheckedInAt); err != nil {
+# checkin の SQLQuery.Attendees: 件数の checkInCounts の `db:"active"`・`db:"checked_in"` タグを `""` に（string_literal）。scan.StructMapper はタグが無いとフィールド名を snake_case にした列名で照らすので、同じ列を読む
+backend/internal/checkin/query.go string_literal Active int64 `db:"active"`
+backend/internal/checkin/query.go string_literal CheckedIn int64 `db:"checked_in"`
+
+# checkin の SQLQuery.Attendees: `COUNT(*)` の `*` を `""` に（string_literal）。SQLite は引数の無い `COUNT()` を `COUNT(*)` と同じに扱う
+backend/internal/checkin/query.go string_literal sqlite.F("COUNT", sqlite.Raw("*"))().As("active"),
+backend/internal/checkin/query.go string_literal sm.Columns(sqlite.F("COUNT", sqlite.Raw("*"))),
+
+# checkin の SQLQuery.Attendees: 並びの 2 つ目の鍵 `r.id` の列名を `""` に（string_literal）。名前が同じ行だけに効き、SQLite は同じ名前の行を読んだ順（主キーの順）のまま返すので、テストの SQLite では殺せない。SQL は順を保証しないので要る
+backend/internal/checkin/query.go string_literal sm.OrderBy(sqlite.Quote("r", "id")).Asc(),
 
 # checkin の SQLTokens.DeleteRetired・currentToken: RowsAffected の誤りの分岐（条件の置き換え・削除）。SQLite の RowsAffected は失敗しないので到達しない
 backend/internal/checkin/cleanup.go branch_condition if err != nil {
