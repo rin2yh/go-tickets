@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"strings"
 )
 
 const pageSize = 50
@@ -18,6 +20,25 @@ var (
 	ErrNotFound  = errors.New("registration_not_found")
 	ErrNotActive = errors.New("registration_not_active")
 )
+
+// dbErrors は、トリガーの RAISE(ABORT, '<メッセージ>') のメッセージを Err に対応させる。
+// D1 と modernc の SQLite はどちらもエラーの文にメッセージを含めるので、文字列で照らす。
+var dbErrors = []struct {
+	message string
+	err     error
+}{
+	{"registration_not_active", ErrNotActive},
+}
+
+// dbError は、DB の誤りを dbErrors の Err に変える。表に無い誤りは op を前に付けて包む。
+func dbError(op string, err error) error {
+	for _, known := range dbErrors {
+		if strings.Contains(err.Error(), known.message) {
+			return known.err
+		}
+	}
+	return fmt.Errorf("%s: %w", op, err)
+}
 
 type Attendee struct {
 	RegistrationID int64   `json:"registration_id"`
