@@ -84,6 +84,22 @@ func TestAuthenticator(t *testing.T) {
 			"iss": "https://sample.clerk.accounts.dev", "sub": "user_Valid123", "sid": "sess_test", "azp": "http://localhost:8787",
 			"iat": time.Now().Add(-time.Hour).Unix(), "exp": time.Now().Add(-time.Minute).Unix(),
 		}), path: "/api/registrations", want: http.StatusUnauthorized},
+		{name: "issued slightly in the future", token: signToken(t, key, keyID, map[string]any{
+			"iss": "https://sample.clerk.accounts.dev", "sub": "user_Valid123", "sid": "sess_test", "azp": "http://localhost:8787",
+			"iat": time.Now().Add(3 * time.Second).Unix(), "exp": time.Now().Add(time.Minute).Unix(),
+		}), path: "/api/registrations", want: http.StatusNoContent, user: "user_Valid123"},
+		{name: "issued beyond the leeway", token: signToken(t, key, keyID, map[string]any{
+			"iss": "https://sample.clerk.accounts.dev", "sub": "user_Valid123", "sid": "sess_test", "azp": "http://localhost:8787",
+			"iat": time.Now().Add(10 * time.Second).Unix(), "exp": time.Now().Add(time.Minute).Unix(),
+		}), path: "/api/registrations", want: http.StatusUnauthorized},
+		{name: "expired within the leeway", token: signToken(t, key, keyID, map[string]any{
+			"iss": "https://sample.clerk.accounts.dev", "sub": "user_Valid123", "sid": "sess_test", "azp": "http://localhost:8787",
+			"iat": time.Now().Add(-time.Minute).Unix(), "exp": time.Now().Add(-2 * time.Second).Unix(),
+		}), path: "/api/registrations", want: http.StatusNoContent, user: "user_Valid123"},
+		{name: "expired beyond the leeway", token: signToken(t, key, keyID, map[string]any{
+			"iss": "https://sample.clerk.accounts.dev", "sub": "user_Valid123", "sid": "sess_test", "azp": "http://localhost:8787",
+			"iat": time.Now().Add(-time.Minute).Unix(), "exp": time.Now().Add(-10 * time.Second).Unix(),
+		}), path: "/api/registrations", want: http.StatusUnauthorized},
 		{name: "missing authorized party", token: signToken(t, key, keyID, map[string]any{
 			"iss": "https://sample.clerk.accounts.dev", "sub": "user_Valid123", "sid": "sess_test",
 			"iat": time.Now().Unix(), "exp": time.Now().Add(time.Minute).Unix(),

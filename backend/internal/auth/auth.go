@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/clerk/clerk-sdk-go/v2"
 	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
@@ -16,6 +17,12 @@ import (
 )
 
 var validUserID = regexp.MustCompile(`^user_[A-Za-z0-9]{1,123}$`)
+
+// clockSkewLeeway absorbs clock differences between Clerk and the Worker.
+// Without it, a token issued a moment "after" the request time (iat in the
+// future) is rejected. It also accepts expired tokens for up to this long;
+// Clerk session tokens live for 60 seconds.
+const clockSkewLeeway = 5 * time.Second
 
 // Authenticator verifies Clerk session tokens and stores the verified user ID
 // in the request context.
@@ -56,6 +63,7 @@ func New(secretKey string, authorizedParties []string, client *http.Client, cler
 	verify := clerkhttp.WithHeaderAuthorization(
 		clerkhttp.JWKSClient(jwksClient),
 		clerkhttp.AuthorizedPartyMatches(partyList...),
+		clerkhttp.Leeway(clockSkewLeeway),
 		clerkhttp.AuthorizationFailureHandler(http.HandlerFunc(unauthorized)),
 	)
 	return &Authenticator{verify: verify, authorizedParty: parties}, nil
