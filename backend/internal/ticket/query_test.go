@@ -2,7 +2,6 @@ package ticket_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"reflect"
@@ -37,7 +36,7 @@ func TestSQLQuery(t *testing.T) {
 		}
 	})
 	t.Run("missing ids", func(t *testing.T) {
-		if _, err := q.Status(ctx, 404); !errors.Is(err, sql.ErrNoRows) {
+		if _, err := q.Status(ctx, 404); !errors.Is(err, ticket.ErrTicketTypeNotFound) {
 			t.Errorf("ticket.Status missing error = %v", err)
 		}
 	})
@@ -138,6 +137,15 @@ func TestSQLQueryDatabaseErrors(t *testing.T) {
 		}
 		if got, err := (ticket.SQLQuery{DB: db}).AdminRegistrations(ctx, 1, "active", "all", 1); err == nil {
 			t.Fatalf("AdminRegistrations() = %#v; want an error", got)
+		}
+	})
+	t.Run("status on a closed database", func(t *testing.T) {
+		db := store.NewDB(t)
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := (ticket.SQLQuery{DB: db}).Status(ctx, 1); err == nil || err.Error() != "status: sql: database is closed" || got != (ticket.Status{}) {
+			t.Fatalf("Status() = %#v, %v; want a database error", got, err)
 		}
 	})
 	t.Run("registrations on a closed database", func(t *testing.T) {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/stephenafamo/bob"
 	sqdialect "github.com/stephenafamo/bob/dialect/sqlite/dialect"
@@ -22,7 +24,44 @@ var (
 	ErrHasRegistrations       = errors.New("has_registrations")
 	ErrLastTicketOfPublished  = errors.New("last_ticket_of_published_event")
 	ErrCheckedIn              = errors.New("checked_in")
+	// 券種の作成・更新で、DB の制約とトリガーが拒んだもの。
+	ErrEventNotFound             = errors.New("event_not_found")
+	ErrInvalidRegistrationPeriod = errors.New("invalid_registration_period")
+	ErrCapacityBelowReserved     = errors.New("capacity_below_reserved_or_invalid_event")
 )
+
+// dbErrors は、トリガーの RAISE(ABORT, '<メッセージ>') と制約の誤りのメッセージを Err に対応させる。
+// D1 と modernc の SQLite はどちらもエラーの文にメッセージを含めるので、文字列で照らす。
+// 外部キーの誤りは券種の作成（events への参照）でだけ起きる。申込（ticket_types への参照）は、
+// 先に registration_validate のトリガーが ticket_type_not_found で拒む。
+var dbErrors = []struct {
+	message string
+	err     error
+}{
+	{"sold_out", ErrSoldOut},
+	{"event_unpublished", ErrUnpublished},
+	{"registration_not_started", ErrRegistrationNotStarted},
+	{"registration_ended", ErrRegistrationEnded},
+	{"event_ended", ErrEventEnded},
+	{"ticket_type_not_found", ErrTicketTypeNotFound},
+	{"has_registrations", ErrHasRegistrations},
+	{"last_ticket_of_published_event", ErrLastTicketOfPublished},
+	{"checked_in", ErrCheckedIn},
+	{"invalid_registration_period", ErrInvalidRegistrationPeriod},
+	{"UNIQUE constraint failed", ErrDuplicate},
+	{"CHECK constraint failed", ErrCapacityBelowReserved},
+	{"FOREIGN KEY constraint failed", ErrEventNotFound},
+}
+
+// dbError は、DB の誤りを dbErrors の Err に変える。表に無い誤りは op を前に付けて包む。
+func dbError(op string, err error) error {
+	for _, known := range dbErrors {
+		if strings.Contains(err.Error(), known.message) {
+			return known.err
+		}
+	}
+	return fmt.Errorf("%s: %w", op, err)
+}
 
 type Status struct {
 	TicketTypeID int64 `json:"ticket_type_id"`

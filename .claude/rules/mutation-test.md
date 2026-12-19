@@ -117,8 +117,8 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 | `internal/checkin` | `SQLTokens.DeleteRetired`・`currentToken` | `RowsAffected` の誤りの分岐（条件の置き換え・削除・`""` の置き換え） | SQLite の `RowsAffected` は失敗しないので到達しない |
 | `internal/checkin` | `pathID`・`pathIDs` | 失敗のときに返す ID の `0` → `1` | 失敗のときは呼び手が ID を使わずに返す |
 | `internal/checkin` | `Handler.CheckIn`・`TokenHandler.Resolve` | 入力の `json:"method"`・`json:"token"` タグの削除 | タグが無くても大文字小文字を区別せずフィールド名で一致するので、同じ入力を受ける |
-| `internal/ticket` | `SQLCommand`・`SQLQuery` の各関数 | `fmt.Errorf` の前置きの文言を `""` に（string_literal、11 件） | 利用者に返さないエラーの文言。テストはエラーの有無と種類で確かめる |
-| `internal/ticket` | `SQLCommand.UpdateTicketType`・`DeleteTicketType`・`Cancel` | `RowsAffected` のエラーの判定を false・ブロックを空・エラーを nil に（8 件） | SQLite の driver は `RowsAffected` でエラーを返さない |
+| `internal/ticket` | `SQLCommand.Cancel`・`SQLQuery.Status`・`Registrations` | `fmt.Errorf` の前置きの文言を `""` に（string_literal、6 件） | 届かない誤り（`RowsAffected`・`bob.Build`・`Scan`・`rows.Err`）と、閉じた DB で確かめない読み取りの誤りの文言。利用者には返さない。`dbError` を通る誤りの前置きは、閉じた DB のテストで文言まで確かめる |
+| `internal/ticket` | `SQLCommand.UpdateTicketType`・`DeleteTicketType`・`Cancel` | `RowsAffected` のエラーの判定を false・ブロックを空・エラーを nil に（7 件） | SQLite の driver は `RowsAffected` でエラーを返さない |
 | `internal/ticket` | `SQLCommand.UpdateTicketType`・`DeleteTicketType`・`Cancel` | 更新・削除した行数の判定 `== 0` を `<= 0` に（conditional_binary、3 件） | 行数は負にならないので、判定が変わらない |
 | `internal/ticket` | `exec`・`SQLQuery.Status`・`SQLQuery.Registrations` | `bob.Build` のエラーの判定を false・ブロックを空・エラーを nil に（7 件） | 組み立てる SQL は固定の形で、`bob.Build` は失敗しない |
 | `internal/ticket` | `SQLQuery.AdminRegistrations` | 定員・件数・絞り込みの件数の読み取りのエラーの判定を false・ブロックを空に（6 件） | 後の読み取りも同じ表を読むので、どの段で無視しても同じ誤りを返す |
@@ -131,3 +131,4 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 | `internal/ticket` | `Handler.CreateTicketType`・`UpdateTicketType` | 入力の `json:"name"`・`json:"capacity"` タグを `""` に（string_literal、4 件） | `encoding/json` はキーを大文字小文字を区別せずに照らすので、フィールド名 `Name`・`Capacity` でも同じキーを読む |
 | `internal/ticket` | `pathID` | 失敗のときに返す id `0` を `1` に（boundary_value） | 呼び元は `ok` が false なら id を使わない |
 | `internal/ticket` | `invalidRange` | 開始・終了の解析の失敗の判定の `\|\|` を `&&` に（logical_binary、2 件） | `validTimestamp` が先に RFC3339 の書式を確かめるので解析は失敗せず、判定が変わらない |
+| `internal/ticket` | `validTimestamp` | 接尾辞 `"Z"` を `""` に（string_literal） | `time.Parse` が UTC（`time.UTC`）を返すのは接尾辞が `Z` のときだけなので、先の UTC の判定で同じ結果になる（重ねた検査） |

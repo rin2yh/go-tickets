@@ -2,6 +2,8 @@ package ticket
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/stephenafamo/bob"
@@ -16,6 +18,9 @@ func (s SQLQuery) Status(ctx context.Context, typeID int64) (Status, error) {
 	}
 	var result Status
 	err = s.DB.QueryRowContext(ctx, sqlText, args...).Scan(&result.TicketTypeID, &result.Capacity, &result.Reserved)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Status{}, ErrTicketTypeNotFound
+	}
 	if err != nil {
 		return Status{}, fmt.Errorf("status: %w", err)
 	}
