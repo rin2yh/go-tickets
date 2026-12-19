@@ -91,6 +91,13 @@ jobs:
           # mise が入れた golangci-lint を使う。
           install-mode: none
           working-directory: backend
+      # cmd/* の main.go は js && wasm のときだけビルドされるので、上の lint では読まれない。手元の mise run lint-go-wasm と同じ。
+      - name: Lint Go wasm entry points
+        run: golangci-lint run ./cmd/...
+        working-directory: backend
+        env:
+          GOOS: js
+          GOARCH: wasm
       - name: Check Go architecture
         run: go tool go-arch-lint check --project-path .
         working-directory: backend
