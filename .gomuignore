@@ -11,3 +11,5 @@ backend/internal/test/store/
 backend/x/test/
 # backend/tool/lint/: 開発用の静的解析で、本番のコードではない
 backend/tool/lint/
+# backend/x/dbmodel/: bob が migrations/*.sql から生成するコードで、手で書かない（CI で生成し直して差分を見る）
+backend/x/dbmodel/

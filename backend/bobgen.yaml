@@ -1,0 +1,29 @@
+# bob のコード生成（go tool bobgen-sql）の設定。mise run generate-go で生成し直す。
+# 入力は migrations/*.sql で、DB に繋がずにスキーマを読む。
+sql:
+  dialect: sqlite
+  pattern: migrations/*.sql
+  # SQL ファイルからの生成（bob の queries）。各機能の query/ に置き、生成先も同じディレクトリ（パッケージ名 query）。
+  # 存在しないディレクトリを書くと生成が失敗するので、SQL ファイルを足す移行の PR で、その機能の行を足す。
+  # queries:
+  #   - internal/ticket/query
+  queries: []
+
+plugins:
+  # 生成モデル。テーブルごとの型と、SelectWhere などの型付きの条件。
+  models:
+    pkgname: dbmodel
+    destination: x/dbmodel
+  # 使わない。テーブルや列の情報は生成モデルから引ける。
+  dbinfo:
+    disabled: true
+  # テストのデータは internal/test/store の SQL で入れていて、factory は使わない。
+  factory:
+    disabled: true
+  # 生成される dberrors は modernc のエラー型を errors.As で判定する。D1 のエラーは JS から来る文字列で一致せず、
+  # modernc を wasm に引き込むので使わない（#220 の決定事項。トリガーのエラーの整理は #221）。
+  dberrors:
+    disabled: true
+
+# 生成されるテストは DB に繋いで動かす前提で、ここでは使わない。
+no_tests: true

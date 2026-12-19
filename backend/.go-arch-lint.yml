@@ -23,6 +23,9 @@ components:
     in: internal/checkin
   http:
     in: x/http
+  # bob の生成モデル（migrations/*.sql から生成）。使う機能の mayDependOn には、その機能の移行の PR で足す。
+  dbmodel:
+    in: x/dbmodel
   test:
     in: x/test
   public:

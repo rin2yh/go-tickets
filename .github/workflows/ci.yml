@@ -90,6 +90,8 @@ jobs:
       - name: Check generated Go files are up to date
         run: |
           go generate ./...
+          # bob の生成モデル（x/dbmodel）。マイグレーションと生成物のずれもここで見つける。
+          CGO_ENABLED=0 go tool bobgen-sql -c bobgen.yaml
           # 書き換わった生成物だけでなく、commit し忘れた新しい生成物も見つける。
           if [ -n "$(git status --porcelain)" ]; then
             git status --porcelain

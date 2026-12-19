@@ -10,6 +10,8 @@ coverage:
     - backend/x/test/**
     # 開発用の静的解析（自作の analyzer）。
     - backend/tool/**
+    # bob の生成モデル。migrations/*.sql から生成し、手で書かない（CI で生成し直して差分を見る）。
+    - backend/x/dbmodel/**
 
 codeToTestRatio:
   acceptable: 1:1.1
@@ -17,6 +19,8 @@ codeToTestRatio:
     - backend/**/*.go
     - '!backend/**/*_test.go'
     - '!backend/tool/lint/**/*.go'
+    # 生成コードはテストを書く対象ではないので、比に入れない。
+    - '!backend/x/dbmodel/**/*.go'
   test:
     - backend/**/*_test.go
     - '!backend/tool/lint/**/*.go'
