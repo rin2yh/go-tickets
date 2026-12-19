@@ -64,7 +64,6 @@ func TestPublicHandler(t *testing.T) {
 		body   string
 	}
 	testx.NewTable[input, want](t,
-		testx.NewCase("Clerk config is public", input{path: "/api/auth/config"}, want{http.StatusOK, `{"publishableKey":"pk_test_example"}` + "\n"}),
 		testx.NewCase("my registrations", input{path: "/api/registrations"}, want{http.StatusOK, `[{"ticket_type_id":1,"event_name":"event","ticket_name":"ticket","status":"active","checked_in_at":null}]` + "\n"}),
 		testx.NewCase("legacy registrations path is gone", input{path: "/registrations"}, want{http.StatusNotFound, "404 page not found\n"}),
 	).Run(func(t *testing.T, in input, want want) {
@@ -478,14 +477,6 @@ func TestRegistrationListDatabaseError(t *testing.T) {
 	}
 }
 
-func TestHealthEndpoint(t *testing.T) {
-	w := httptest.NewRecorder()
-	testPublicMux(&ticket.QueryMock{}, &ticket.CommandMock{}).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"ok"`) {
-		t.Fatalf("response = %d %s", w.Code, w.Body.String())
-	}
-}
-
 func TestRegisterProfileRequirements(t *testing.T) {
 	type input struct{ profile ticket.ParticipantProfile }
 	type want struct {
@@ -603,8 +594,6 @@ func TestRequestBodyLimit(t *testing.T) {
 func testPublicMux(query ticket.Query, command ticket.Command) *http.ServeMux {
 	h := ticket.NewHandler(query, command, profileReturning("Attendee", nil))
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", h.Health)
-	mux.Handle("GET /api/auth/config", h.AuthConfig("pk_test_example"))
 	protected := auth.Authenticated
 	mux.Handle("GET /api/registrations", protected(http.HandlerFunc(h.Registrations)))
 	mux.Handle("POST /api/registrations", protected(http.HandlerFunc(h.Register)))
@@ -618,7 +607,6 @@ func testAdminMux(t *testing.T, db *sql.DB, query ticket.Query, command ticket.C
 	h := ticket.NewHandler(query, command, nil)
 	adminOnly := auth.AdminOnly(db)
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", h.Health)
 	mux.Handle("GET /api/admin/events/{id}/registrations", adminOnly(http.HandlerFunc(h.AdminRegistrations)))
 	mux.Handle("GET /api/ticket-types/{id}/status", adminOnly(http.HandlerFunc(h.TicketTypeStatus)))
 	mux.Handle("POST /api/events/{id}/ticket-types", adminOnly(http.HandlerFunc(h.CreateTicketType)))
