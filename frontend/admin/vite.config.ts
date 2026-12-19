@@ -78,6 +78,7 @@ export default defineConfig({
   ],
   build: { outDir: "../../backend/build/admin-assets", emptyOutDir: true },
   test: {
+    environment: "jsdom",
     coverage: {
       enabled: true,
       include: ["src/**/*.{ts,tsx}"],
