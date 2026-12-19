@@ -21,6 +21,8 @@ export default defineConfig({
   testDir: "./tests",
   globalSetup: "./fixtures/global-setup.ts",
   fullyParallel: false,
+  // global-setup の残骸の掃除は、これより長い 1 時間を過ぎたユーザーだけを消す。並行した実行のユーザーを消さないための上限。
+  globalTimeout: 30 * 60_000,
   retries: 0,
   reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]],
   outputDir: "./test-results",
@@ -35,7 +37,7 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     {
-      // Runs after "chromium" because both sign in as the same Clerk user and share its participant name.
+      // Runs after "chromium" because both sign in as this run's Clerk user and share its participant name.
       name: "check-in",
       testMatch: /check-in-flow\.spec\.ts/,
       dependencies: ["chromium"],

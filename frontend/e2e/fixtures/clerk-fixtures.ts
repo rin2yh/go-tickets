@@ -3,9 +3,15 @@ import { expect, test as base } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { recordAuthDiagnostics } from "./auth-diagnostics";
-import { e2eUserEmail } from "./global-setup";
+import { e2eUserEmailVariable } from "./global-setup";
 
-export { e2eUserEmail };
+// e2eUserEmail は、global-setup がこの実行のために作った使い捨ての Clerk ユーザーのメールを返す。
+export function e2eUserEmail() {
+  const emailAddress = process.env[e2eUserEmailVariable];
+  if (!emailAddress)
+    throw new Error(`${e2eUserEmailVariable} is not set; run E2E through playwright test.`);
+  return emailAddress;
+}
 
 export const test = base.extend<{ authDiagnostics: void }, { clerkSetup: void }>({
   authDiagnostics: [

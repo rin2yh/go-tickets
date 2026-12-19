@@ -8,7 +8,7 @@ test("admin creates events as drafts and sees field errors under each field", as
 
   await createPage.goto();
   await clerk.loaded({ page });
-  await clerk.signIn({ page, emailAddress: e2eUserEmail });
+  await clerk.signIn({ page, emailAddress: e2eUserEmail() });
   await expect(createPage.heading).toBeVisible({ timeout: 15_000 });
 
   // 作成したばかりのイベントには券種がないので、公開は選べず、理由が選択欄に結ばれている。
