@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/rin2yh/go-tickets/x/http"
+	httpx "github.com/rin2yh/go-tickets/x/http"
 )
 
 const maxSearchLength = 100

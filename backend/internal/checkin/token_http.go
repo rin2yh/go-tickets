@@ -5,7 +5,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/rin2yh/go-tickets/x/http"
+	httpx "github.com/rin2yh/go-tickets/x/http"
 )
 
 // TokenHandler issues QR check-in tokens to participants (Public) and resolves
