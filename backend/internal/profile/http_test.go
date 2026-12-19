@@ -93,37 +93,6 @@ func TestStoreNameFromClerkMetadata(t *testing.T) {
 	})
 }
 
-func TestStoreNameMigratesLegacyProfile(t *testing.T) {
-	type input struct{ legacy string }
-	type want struct{ name string }
-	testx.NewTable[input, want](t,
-		testx.NewCase("migrates the legacy name to Clerk", input{legacy: "Grace Hopper"}, want{name: "Grace Hopper"}),
-		testx.NewCase("trims the legacy name before migrating", input{legacy: "  Grace Hopper  "}, want{name: "Grace Hopper"}),
-	).Run(func(t *testing.T, in input, want want) {
-		users := &profile.ClerkUsersMock{GetFunc: userWithMetadata(""), UpdateMetadataFunc: updated}
-		s, db := newStore(t, users)
-		if _, err := db.Exec(`INSERT INTO participant_profiles(user_id,name) VALUES('user_1',?)`, in.legacy); err != nil {
-			t.Fatal(err)
-		}
-
-		got, err := s.Name(context.Background(), "user_1")
-		if err != nil || got != want.name {
-			t.Fatalf("Name() = %q, %v; want %q", got, err, want.name)
-		}
-		calls := users.UpdateMetadataCalls()
-		if len(calls) != 1 {
-			t.Fatalf("UpdateMetadata calls = %d, want 1: legacy profile was not migrated to Clerk metadata", len(calls))
-		}
-		if got := savedName(t, calls[0]); got != want.name {
-			t.Fatalf("migrated name = %q, want %q", got, want.name)
-		}
-		var projected string
-		if err := db.QueryRow(`SELECT name FROM participant_profiles WHERE user_id='user_1'`).Scan(&projected); err != nil || projected != want.name {
-			t.Fatalf("projection = %q, %v; want %q", projected, err, want.name)
-		}
-	})
-}
-
 func TestStoreNameErrors(t *testing.T) {
 	type input struct {
 		clerkFails bool
@@ -134,7 +103,6 @@ func TestStoreNameErrors(t *testing.T) {
 	type want struct{ name string }
 	testx.NewTable[input, want](t,
 		testx.NewCase("Clerk request failure", input{clerkFails: true}, want{}),
-		testx.NewCase("legacy profile lookup error", input{dropTable: true}, want{}),
 		testx.NewCase("projection update error", input{metadata: `{"participant_name":"Ada"}`, dropTable: true}, want{name: "Ada"}),
 	).Run(func(t *testing.T, in input, want want) {
 		users := &profile.ClerkUsersMock{GetFunc: userWithMetadata(in.metadata)}
@@ -153,36 +121,15 @@ func TestStoreNameErrors(t *testing.T) {
 	})
 }
 
-// SQLite の trim() は空白（U+0020）しか削らないので、タブ・改行・全角空白だけの古い名前は CHECK 制約を通って D1 に残りうる。
-func TestStoreNameIgnoresBlankLegacyProfile(t *testing.T) {
-	type input struct{ legacy string }
-	type want struct{}
-	testx.NewTable[input, want](t,
-		testx.NewCase("tab only", input{legacy: "\t"}, want{}),
-		testx.NewCase("newline and full-width space", input{legacy: "\n\u3000"}, want{}),
-	).Run(func(t *testing.T, in input, _ want) {
-		users := &profile.ClerkUsersMock{GetFunc: userWithMetadata(""), UpdateMetadataFunc: updated}
-		s, db := newStore(t, users)
-		if _, err := db.Exec(`INSERT INTO participant_profiles(user_id,name) VALUES('user_1',?)`, in.legacy); err != nil {
-			t.Fatal(err)
-		}
-		if got, err := s.Name(context.Background(), "user_1"); err != nil || got != "" {
-			t.Fatalf("Name() = %q, %v; want empty name without an error", got, err)
-		}
-		if calls := users.UpdateMetadataCalls(); len(calls) != 0 {
-			t.Fatalf("UpdateMetadata calls = %d, want 0: a blank legacy name must not be migrated", len(calls))
-		}
-	})
-}
-
-func TestStoreNameMigrationClerkFailure(t *testing.T) {
-	users := &profile.ClerkUsersMock{GetFunc: userWithMetadata(""), UpdateMetadataFunc: updateFails}
+// D1 の participant_profiles は Clerk の名前の写しで、名前の出どころにはしない。
+func TestStoreNameIgnoresProjectionWithoutClerkName(t *testing.T) {
+	users := &profile.ClerkUsersMock{GetFunc: userWithMetadata("")}
 	s, db := newStore(t, users)
 	if _, err := db.Exec(`INSERT INTO participant_profiles(user_id,name) VALUES('user_1','Grace Hopper')`); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Name(context.Background(), "user_1"); err == nil || got != "" {
-		t.Fatalf("Name() = %q, %v; want empty name and an error", got, err)
+	if got, err := s.Name(context.Background(), "user_1"); err != nil || got != "" {
+		t.Fatalf("Name() = %q, %v; want empty name without an error", got, err)
 	}
 }
 

@@ -81,7 +81,7 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 | `internal/auth` | `isPublicRead` | segment の空の判定 `!= ""` を `> ""` に（conditional_binary） | 文字列は `""` でなければ `""` より大きいので、判定が変わらない |
 | `internal/auth` | `Authenticated` | 利用者 ID の空の判定 `== ""` を `<= ""` に（conditional_binary） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
 | `internal/profile` | `Store.Name` | `len(user.PublicMetadata) > 0` の `>` → `!=` | 長さは負にならないので同じ結果 |
-| `internal/profile` | `Store.Name` | `name != ""` → `name > ""`、`name == ""` → `name <= ""` | 文字列で `< ""` は成り立たないので同じ結果 |
+| `internal/profile` | `Store.Name` | `name == ""` → `name <= ""` | 文字列で `< ""` は成り立たないので同じ結果 |
 | `internal/profile` | `Store.writeMetadata` | `json.Marshal(map[string]string…)` の `err != nil` の分岐（条件の置き換え・削除・`return err` → `return nil`） | 文字列の map の Marshal は失敗しないので到達しない |
 | `internal/profile` | `Handler.Save` | 入力の `json:"name"` タグの削除 | タグが無くても大文字小文字を区別せずフィールド名で一致するので、同じ入力を受ける |
 | `internal/profile` | `Handler.Save` | `name == ""` → `name <= ""` | 文字列で `< ""` は成り立たないので同じ結果 |

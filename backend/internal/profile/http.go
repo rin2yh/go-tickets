@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strings"
 
@@ -48,23 +47,8 @@ func (s *Store) Name(ctx context.Context, userID string) (string, error) {
 	}
 	name, _ := metadata[metadataKey].(string)
 	name = strings.TrimSpace(name)
-	if name != "" {
-		return name, s.syncProjection(ctx, userID, name)
-	}
-	// Migrate names saved by the previous D1-only version into Clerk lazily.
-	err = s.db.QueryRowContext(ctx, `SELECT name FROM participant_profiles WHERE user_id=?`, userID).Scan(&name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", nil
-	}
-	if err := s.writeMetadata(ctx, userID, name); err != nil {
-		return "", err
 	}
 	return name, s.syncProjection(ctx, userID, name)
 }
