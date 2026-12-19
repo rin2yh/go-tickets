@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -18,23 +19,8 @@ func TestSQLCommand(t *testing.T) {
 	t.Run("updates missing rows", func(t *testing.T) {
 		db := store.NewDB(t)
 		c := ticket.SQLCommand{DB: db}
-		if err := c.UpdateTicketType(ctx, 404, ticketInput("missing", 1)); !errors.Is(err, ticket.ErrNotFound) {
+		if err := c.UpdateTicketType(ctx, 404, ticketInput("missing", 1)); !errors.Is(err, ticket.ErrTicketTypeNotFound) {
 			t.Errorf("ticket update error = %v", err)
-		}
-	})
-	t.Run("SQLite constraints", func(t *testing.T) {
-		for _, tc := range []struct {
-			name              string
-			eventID, capacity int64
-		}{
-			{"event foreign key", 99, 1}, {"negative capacity", 1, -1},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				c := ticket.SQLCommand{DB: store.NewDB(t)}
-				if _, err := c.CreateTicketType(ctx, tc.eventID, ticket.TicketTypeInput{Name: "Invalid", Capacity: tc.capacity}); err == nil {
-					t.Fatal("expected SQLite constraint violation")
-				}
-			})
 		}
 	})
 	t.Run("register inserts active row and cancel updates it", func(t *testing.T) {
@@ -246,7 +232,7 @@ func TestRegisterDeletedTicketType(t *testing.T) {
 	}
 }
 
-// TestSQLCommandDatabaseErrors は、DB の失敗を業務のエラーに取り違えないことを確かめる。
+// TestSQLCommandDatabaseErrors は、DB の失敗を業務のエラーに取り違えず、操作の名前を前に付けて返すことを確かめる。
 func TestSQLCommandDatabaseErrors(t *testing.T) {
 	ctx := context.Background()
 	db := store.NewDB(t)
@@ -254,29 +240,23 @@ func TestSQLCommandDatabaseErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := ticket.SQLCommand{DB: db}
-	t.Run("create", func(t *testing.T) {
-		if id, err := c.CreateTicketType(ctx, 1, ticketInput("General", 1)); err == nil || id != 0 {
-			t.Fatalf("CreateTicketType() = %d, %v; want 0 and an error", id, err)
-		}
-	})
-	t.Run("update", func(t *testing.T) {
-		if err := c.UpdateTicketType(ctx, 1, ticketInput("General", 1)); err == nil || errors.Is(err, ticket.ErrNotFound) {
-			t.Fatalf("UpdateTicketType() error = %v; want a database error", err)
-		}
-	})
-	t.Run("delete", func(t *testing.T) {
-		if err := c.DeleteTicketType(ctx, 1); err == nil || errors.Is(err, ticket.ErrHasRegistrations) || errors.Is(err, ticket.ErrLastTicketOfPublished) {
-			t.Fatalf("DeleteTicketType() error = %v; want a database error", err)
-		}
-	})
-	t.Run("register", func(t *testing.T) {
-		if err := c.Register(ctx, 1, "user"); err == nil || errors.Is(err, ticket.ErrTicketTypeNotFound) {
-			t.Fatalf("Register() error = %v; want a database error", err)
-		}
-	})
-	t.Run("cancel", func(t *testing.T) {
-		if err := c.Cancel(ctx, 1, "user"); err == nil || errors.Is(err, ticket.ErrCheckedIn) || errors.Is(err, ticket.ErrNotFound) {
-			t.Fatalf("Cancel() error = %v; want a database error", err)
+	type input struct{ call func() error }
+	type want struct{ message string }
+	testx.NewTable[input, want](t,
+		testx.NewCase("create", input{func() error {
+			id, err := c.CreateTicketType(ctx, 1, ticketInput("General", 1))
+			if id != 0 {
+				return fmt.Errorf("id = %d: %w", id, err)
+			}
+			return err
+		}}, want{"create ticket type: sql: database is closed"}),
+		testx.NewCase("update", input{func() error { return c.UpdateTicketType(ctx, 1, ticketInput("General", 1)) }}, want{"update ticket type: sql: database is closed"}),
+		testx.NewCase("delete", input{func() error { return c.DeleteTicketType(ctx, 1) }}, want{"delete ticket type: sql: database is closed"}),
+		testx.NewCase("register", input{func() error { return c.Register(ctx, 1, "user") }}, want{"register: sql: database is closed"}),
+		testx.NewCase("cancel", input{func() error { return c.Cancel(ctx, 1, "user") }}, want{"cancel: sql: database is closed"}),
+	).Run(func(t *testing.T, in input, want want) {
+		if err := in.call(); err == nil || err.Error() != want.message {
+			t.Fatalf("error = %v; want %q", err, want.message)
 		}
 	})
 }
@@ -291,4 +271,43 @@ func TestCancelCheckedInRegistration(t *testing.T) {
 		t.Fatalf("Cancel() error = %v; want checked in", err)
 	}
 	assertRegistrationStatus(t, db, 12, "user", "active")
+}
+
+// TestSQLCommandTicketTypeConstraints は、券種の作成・更新を DB の制約とトリガーが拒んだときに、
+// それぞれの sentinel を返すことを確かめる。store.Seed のイベント 1 は公開で、券種 12 は申込が 1 件ある。
+func TestSQLCommandTicketTypeConstraints(t *testing.T) {
+	start, end := "2000-01-01T00:00:00Z", "2099-01-01T00:00:00Z"
+	period := ticket.TicketTypeInput{Name: "General", Capacity: 1, RegistrationStartsAt: &start, RegistrationEndsAt: &end}
+	type input struct {
+		update   bool
+		id       int64
+		capacity int64
+		noDates  bool
+	}
+	type want struct{ err error }
+	testx.NewTable[input, want](t,
+		testx.NewCase("create on a missing event", input{id: 99, capacity: 1}, want{ticket.ErrEventNotFound}),
+		testx.NewCase("create with negative capacity", input{id: 1, capacity: -1}, want{ticket.ErrCapacityBelowReserved}),
+		testx.NewCase("create without a period on a published event", input{id: 1, capacity: 1, noDates: true}, want{ticket.ErrInvalidRegistrationPeriod}),
+		testx.NewCase("update below reserved", input{update: true, id: 12, capacity: 0}, want{ticket.ErrCapacityBelowReserved}),
+		testx.NewCase("update without a period on a published event", input{update: true, id: 12, capacity: 3, noDates: true}, want{ticket.ErrInvalidRegistrationPeriod}),
+	).Run(func(t *testing.T, in input, want want) {
+		db := store.NewDB(t)
+		store.Seed(t, db)
+		c := ticket.SQLCommand{DB: db}
+		value := period
+		value.Capacity = in.capacity
+		if in.noDates {
+			value.RegistrationStartsAt, value.RegistrationEndsAt = nil, nil
+		}
+		var err error
+		if in.update {
+			err = c.UpdateTicketType(context.Background(), in.id, value)
+		} else {
+			_, err = c.CreateTicketType(context.Background(), in.id, value)
+		}
+		if !errors.Is(err, want.err) {
+			t.Fatalf("error = %v; want %v", err, want.err)
+		}
+	})
 }

@@ -2,7 +2,6 @@ package ticket
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -119,7 +118,7 @@ func (h *Handler) TicketTypeStatus(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		httpx.WriteJSON(w, http.StatusOK, status)
-	case errors.Is(err, sql.ErrNoRows):
+	case errors.Is(err, ErrTicketTypeNotFound):
 		httpx.WriteError(w, http.StatusNotFound, "not_found")
 	default:
 		httpx.WriteError(w, http.StatusInternalServerError, "database_error")
@@ -253,8 +252,8 @@ func validTimestamp(value *string) bool {
 	if value == nil {
 		return true
 	}
-	_, err := time.Parse(time.RFC3339, *value)
-	return err == nil && strings.HasSuffix(*value, "Z")
+	parsed, err := time.Parse(time.RFC3339, *value)
+	return err == nil && parsed.Location() == time.UTC && strings.HasSuffix(*value, "Z")
 }
 func invalidRange(start, end *string) bool {
 	if start == nil || end == nil {
@@ -266,25 +265,18 @@ func invalidRange(start, end *string) bool {
 }
 
 func writeAdminMutationResult(w http.ResponseWriter, err error) {
-	if err == nil {
+	switch {
+	case err == nil:
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "updated"})
-		return
-	}
-	if errors.Is(err, ErrNotFound) {
+	case errors.Is(err, ErrTicketTypeNotFound):
 		httpx.WriteError(w, http.StatusNotFound, "not_found")
-		return
+	case errors.Is(err, ErrEventNotFound):
+		httpx.WriteError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, ErrCapacityBelowReserved):
+		httpx.WriteError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, ErrInvalidRegistrationPeriod):
+		httpx.WriteError(w, http.StatusBadRequest, err.Error())
+	default:
+		httpx.WriteError(w, http.StatusInternalServerError, "database_error")
 	}
-	if strings.Contains(err.Error(), "CHECK constraint failed") {
-		httpx.WriteError(w, http.StatusConflict, "capacity_below_reserved_or_invalid_event")
-		return
-	}
-	if strings.Contains(err.Error(), "invalid_registration_period") {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid_registration_period")
-		return
-	}
-	if strings.Contains(err.Error(), "FOREIGN KEY constraint failed") {
-		httpx.WriteError(w, http.StatusNotFound, "event_not_found")
-		return
-	}
-	httpx.WriteError(w, http.StatusInternalServerError, "database_error")
 }

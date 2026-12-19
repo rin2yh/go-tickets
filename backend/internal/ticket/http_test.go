@@ -186,7 +186,7 @@ func TestAdminHandler(t *testing.T) {
 		testx.NewCase("non-positive ticket type id", input{path: "/api/ticket-types/0/status", user: "user_admin"}, want{http.StatusBadRequest, `{"error":"invalid_ticket_type_id"}` + "\n"}),
 		testx.NewCase("negative ticket type id", input{path: "/api/ticket-types/-1/status", user: "user_admin"}, want{http.StatusBadRequest, `{"error":"invalid_ticket_type_id"}` + "\n"}),
 		testx.NewCase("ticket type id beyond int64", input{path: "/api/ticket-types/9223372036854775808/status", user: "user_admin"}, want{http.StatusBadRequest, `{"error":"invalid_ticket_type_id"}` + "\n"}),
-		testx.NewCase("missing ticket type", input{path: "/api/ticket-types/1/status", user: "user_admin", err: sql.ErrNoRows}, want{http.StatusNotFound, `{"error":"not_found"}` + "\n"}),
+		testx.NewCase("missing ticket type", input{path: "/api/ticket-types/1/status", user: "user_admin", err: ticket.ErrTicketTypeNotFound}, want{http.StatusNotFound, `{"error":"not_found"}` + "\n"}),
 		testx.NewCase("database error", input{path: "/api/ticket-types/1/status", user: "user_admin", err: errors.New("db")}, want{http.StatusInternalServerError, `{"error":"database_error"}` + "\n"}),
 		testx.NewCase("general user", input{path: "/api/ticket-types/1/status", user: "user_regular"}, want{http.StatusForbidden, `{"error":"forbidden"}` + "\n"}),
 	).Run(func(t *testing.T, in input, want want) {
@@ -325,12 +325,12 @@ func TestAdminTicketMutationErrors(t *testing.T) {
 	}
 	valid := `{"name":"General","capacity":1}`
 	testx.NewTable[input, want](t,
-		testx.NewCase("create rejects foreign key", input{method: http.MethodPost, path: "/api/events/1/ticket-types", body: valid, err: errors.New("FOREIGN KEY constraint failed")}, want{http.StatusNotFound, `{"error":"event_not_found"}` + "\n"}),
-		testx.NewCase("create rejects invalid registration period", input{method: http.MethodPost, path: "/api/events/1/ticket-types", body: valid, err: errors.New("invalid_registration_period")}, want{http.StatusBadRequest, `{"error":"invalid_registration_period"}` + "\n"}),
-		testx.NewCase("create maps capacity constraint", input{method: http.MethodPost, path: "/api/events/1/ticket-types", body: valid, err: errors.New("CHECK constraint failed")}, want{http.StatusConflict, `{"error":"capacity_below_reserved_or_invalid_event"}` + "\n"}),
+		testx.NewCase("create rejects foreign key", input{method: http.MethodPost, path: "/api/events/1/ticket-types", body: valid, err: ticket.ErrEventNotFound}, want{http.StatusNotFound, `{"error":"event_not_found"}` + "\n"}),
+		testx.NewCase("create rejects invalid registration period", input{method: http.MethodPost, path: "/api/events/1/ticket-types", body: valid, err: ticket.ErrInvalidRegistrationPeriod}, want{http.StatusBadRequest, `{"error":"invalid_registration_period"}` + "\n"}),
+		testx.NewCase("create maps capacity constraint", input{method: http.MethodPost, path: "/api/events/1/ticket-types", body: valid, err: ticket.ErrCapacityBelowReserved}, want{http.StatusConflict, `{"error":"capacity_below_reserved_or_invalid_event"}` + "\n"}),
 		testx.NewCase("create rejects invalid event id", input{method: http.MethodPost, path: "/api/events/0/ticket-types", body: valid}, want{http.StatusBadRequest, `{"error":"invalid_event_id"}` + "\n"}),
 		testx.NewCase("create rejects malformed JSON", input{method: http.MethodPost, path: "/api/events/1/ticket-types", body: `{`}, want{http.StatusBadRequest, `{"error":"invalid_request"}` + "\n"}),
-		testx.NewCase("update maps missing ticket type", input{method: http.MethodPut, path: "/api/ticket-types/1", body: valid, err: ticket.ErrNotFound}, want{http.StatusNotFound, `{"error":"not_found"}` + "\n"}),
+		testx.NewCase("update maps missing ticket type", input{method: http.MethodPut, path: "/api/ticket-types/1", body: valid, err: ticket.ErrTicketTypeNotFound}, want{http.StatusNotFound, `{"error":"not_found"}` + "\n"}),
 		testx.NewCase("update reports database failure", input{method: http.MethodPut, path: "/api/ticket-types/1", body: valid, err: errors.New("db")}, want{http.StatusInternalServerError, `{"error":"database_error"}` + "\n"}),
 		testx.NewCase("update rejects invalid ticket type id", input{method: http.MethodPut, path: "/api/ticket-types/0", body: valid}, want{http.StatusBadRequest, `{"error":"invalid_ticket_type_id"}` + "\n"}),
 		testx.NewCase("update rejects malformed JSON", input{method: http.MethodPut, path: "/api/ticket-types/1", body: `{`}, want{http.StatusBadRequest, `{"error":"invalid_request"}` + "\n"}),
@@ -409,6 +409,7 @@ func TestTicketTypeInputErrorCodes(t *testing.T) {
 		testx.NewCase("name too long", input{`{"name":"` + strings.Repeat("n", 201) + `","capacity":1}`}, want{"invalid_ticket_name"}),
 		testx.NewCase("negative capacity", input{`{"name":"General","capacity":-1}`}, want{"invalid_capacity"}),
 		testx.NewCase("malformed registration start", input{`{"name":"General","capacity":1,"registration_starts_at":"tomorrow"}`}, want{"invalid_registration_datetime"}),
+		testx.NewCase("invalid registration end ending with Z", input{`{"name":"General","capacity":1,"registration_ends_at":"2027-13-01T00:00:00Z"}`}, want{"invalid_registration_datetime"}),
 		testx.NewCase("non UTC registration end", input{`{"name":"General","capacity":1,"registration_ends_at":"2027-01-01T00:00:00+09:00"}`}, want{"invalid_registration_datetime"}),
 		testx.NewCase("registration end not after start", input{`{"name":"General","capacity":1,"registration_starts_at":"2027-01-02T00:00:00Z","registration_ends_at":"2027-01-01T00:00:00Z"}`}, want{"invalid_registration_period"}),
 		testx.NewCase("name is checked before capacity", input{`{"name":"","capacity":-1}`}, want{"invalid_ticket_name"}),
