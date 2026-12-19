@@ -7,7 +7,7 @@ require (
 	github.com/clerk/clerk-sdk-go/v2 v2.12.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/stephenafamo/bob v0.51.0
-	github.com/stephenafamo/scan v0.9.0
+	github.com/stephenafamo/scan v0.10.0
 	github.com/syumai/workers-go v0.36.0
 	golang.org/x/tools v0.54.0
 	modernc.org/sqlite v1.64.0
