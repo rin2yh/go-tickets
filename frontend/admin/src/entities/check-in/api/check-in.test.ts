@@ -177,3 +177,33 @@ describe("check-in token resolve", () => {
     expect(Result.isFailure(result) && result.error.cause).toBe(failure);
   });
 });
+
+const notJson = (status: number) => async () => new Response("<html>", { status });
+
+describe("check-in responses that are not JSON", () => {
+  it("fails to load attendees with the load message", async () => {
+    vi.stubGlobal("fetch", vi.fn(notJson(200)));
+
+    await expect(execute()).rejects.toThrow("受付状況を読み込めません");
+  });
+
+  it.each([
+    [200, "check-in", "受付できませんでした"],
+    [500, "check-in", "受付できませんでした"],
+    [500, "undo", "受付を取り消せませんでした"],
+  ] as const)("fails a %i %s update with the action message", async (status, action, message) => {
+    vi.stubGlobal("fetch", vi.fn(notJson(status)));
+
+    const result = await updateCheckIn(token, "42", 7, action);
+
+    expect(Result.isFailure(result) && result.error.message).toBe(message);
+  });
+
+  it.each([200, 500])("fails a %i resolve with the resolve message", async (status) => {
+    vi.stubGlobal("fetch", vi.fn(notJson(status)));
+
+    const result = await resolveCheckInToken(token, "42", "abc");
+
+    expect(Result.isFailure(result) && result.error.message).toBe("QRコードを照会できませんでした");
+  });
+});

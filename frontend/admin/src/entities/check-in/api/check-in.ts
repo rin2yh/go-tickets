@@ -7,10 +7,11 @@ import type {
   CheckInState,
   ResolvedCheckInToken,
 } from "../model/check-in";
-import { NetworkError } from "../../../shared/lib/network";
+import { fetchWithToken, type TokenGetter } from "../../../shared/lib/network";
 
 export const CHECK_IN_PAGE_SIZE = 50;
 const REFETCH_INTERVAL_MS = 15_000;
+const LOAD_FAILURE_MESSAGE = "受付状況を読み込めません";
 
 export function checkInsKey(eventId: string) {
   return ["admin", "events", eventId, "check-ins"] as const;
@@ -20,29 +21,25 @@ export function checkInsQueryOptions(
   eventId: string,
   q: string,
   page: number,
-  getToken: () => Promise<string | null>,
+  getToken: TokenGetter,
 ) {
   function load() {
+    const search = new URLSearchParams({ q, page: String(page) });
     return Result.pipe(
-      Result.try({
-        try: async () => {
-          const token = await getToken();
-          const search = new URLSearchParams({ q, page: String(page) });
-          return fetch(`/api/admin/events/${eventId}/check-ins?${search}`, {
-            headers: { Authorization: `Bearer ${token ?? ""}` },
-          });
-        },
-        catch: (error) => new NetworkError(error),
-      }),
+      fetchWithToken(
+        getToken,
+        LOAD_FAILURE_MESSAGE,
+        `/api/admin/events/${eventId}/check-ins?${search}`,
+      ),
       Result.andThen((response) => {
-        if (!response.ok) return Result.fail(new Error("受付状況を読み込めません"));
+        if (!response.ok) return Result.fail(new Error(LOAD_FAILURE_MESSAGE));
 
         return Result.try({
           try: async () => {
             const checkInPage: CheckInPage = await response.json();
             return checkInPage;
           },
-          catch: (error) => new Error("受付状況を読み込めません", { cause: error }),
+          catch: (error) => new Error(LOAD_FAILURE_MESSAGE, { cause: error }),
         });
       }),
     );
@@ -57,7 +54,7 @@ export function checkInsQueryOptions(
 }
 
 export function updateCheckIn(
-  getToken: () => Promise<string | null>,
+  getToken: TokenGetter,
   eventId: string,
   registrationId: number,
   action: CheckInAction,
@@ -65,23 +62,18 @@ export function updateCheckIn(
 ) {
   const fallback = action === "check-in" ? "受付できませんでした" : "受付を取り消せませんでした";
   return Result.pipe(
-    Result.try({
-      try: async () => {
-        const token = await getToken();
-        const authorization = { Authorization: `Bearer ${token ?? ""}` };
-        return fetch(
-          `/api/admin/events/${eventId}/registrations/${registrationId}/check-in`,
-          action === "check-in" && method === "qr"
-            ? {
-                method: "PUT",
-                headers: { ...authorization, "Content-Type": "application/json" },
-                body: JSON.stringify({ method }),
-              }
-            : { method: action === "check-in" ? "PUT" : "DELETE", headers: authorization },
-        );
-      },
-      catch: (error) => new NetworkError(error),
-    }),
+    fetchWithToken(
+      getToken,
+      fallback,
+      `/api/admin/events/${eventId}/registrations/${registrationId}/check-in`,
+      action === "check-in" && method === "qr"
+        ? {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ method }),
+          }
+        : { method: action === "check-in" ? "PUT" : "DELETE" },
+    ),
     Result.andThen((response) => {
       const payload = Result.try({
         try: async () => {
@@ -124,23 +116,18 @@ function checkInErrorMessage(code: string | undefined, fallback: string) {
 
 const RESOLVE_FALLBACK = "QRコードを照会できませんでした";
 
-export function resolveCheckInToken(
-  getToken: () => Promise<string | null>,
-  eventId: string,
-  checkInToken: string,
-) {
+export function resolveCheckInToken(getToken: TokenGetter, eventId: string, checkInToken: string) {
   return Result.pipe(
-    Result.try({
-      try: async () => {
-        const token = await getToken();
-        return fetch(`/api/admin/events/${eventId}/check-in-tokens/resolve`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token ?? ""}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ token: checkInToken }),
-        });
+    fetchWithToken(
+      getToken,
+      RESOLVE_FALLBACK,
+      `/api/admin/events/${eventId}/check-in-tokens/resolve`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: checkInToken }),
       },
-      catch: (error) => new NetworkError(error),
-    }),
+    ),
     Result.andThen((response) => {
       const payload = Result.try({
         try: async () => {
