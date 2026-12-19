@@ -27,16 +27,6 @@ func NewHandler(queries Query, commands Command, profiles ParticipantProfile) *H
 	return &Handler{queries: queries, commands: commands, profiles: profiles}
 }
 
-func (h *Handler) Health(w http.ResponseWriter, _ *http.Request) {
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-}
-
-func (h *Handler) AuthConfig(publishableKey string) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
-		httpx.WriteJSON(w, http.StatusOK, map[string]string{"publishableKey": publishableKey})
-	}
-}
-
 func (h *Handler) Registrations(w http.ResponseWriter, r *http.Request) {
 	userID := httpx.UserID(r)
 	registrations, err := h.queries.Registrations(r.Context(), userID)
@@ -79,7 +69,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrTicketTypeNotFound):
 		httpx.WriteError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrSoldOut), errors.Is(err, ErrDuplicate), errors.Is(err, ErrUnpublished), errors.Is(err, ErrRegistrationNotStarted), errors.Is(err, ErrRegistrationEnded), errors.Is(err, ErrEventEnded):
-		httpx.WriteJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		httpx.WriteError(w, http.StatusConflict, err.Error())
 	default:
 		httpx.WriteError(w, http.StatusInternalServerError, "database_error")
 	}
@@ -101,9 +91,9 @@ func (h *Handler) CancelRegistration(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "cancelled"})
 	case errors.Is(err, ErrNotFound):
-		httpx.WriteJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		httpx.WriteError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrCheckedIn):
-		httpx.WriteJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		httpx.WriteError(w, http.StatusConflict, err.Error())
 	default:
 		httpx.WriteError(w, http.StatusInternalServerError, "database_error")
 	}

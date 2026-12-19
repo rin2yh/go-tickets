@@ -266,8 +266,8 @@ func TestAuthenticatorRequiresTokenOutsidePublicReads(t *testing.T) {
 		if got := w.Header().Get("Content-Type"); got != "application/json" {
 			t.Errorf("Content-Type = %q, want application/json", got)
 		}
-		if got := w.Body.String(); got != `{"error":"unauthorized"}` {
-			t.Errorf("body = %q, want {\"error\":\"unauthorized\"}", got)
+		if got := w.Body.String(); got != `{"error":"unauthorized"}`+"\n" {
+			t.Errorf("body = %q, want {\"error\":\"unauthorized\"}\\n", got)
 		}
 	})
 }
@@ -363,5 +363,16 @@ func TestNewUsesClerkAPIByDefault(t *testing.T) {
 	}
 	if len(transport.hosts) != 1 || transport.hosts[0] != "api.clerk.com" {
 		t.Fatalf("JWKS hosts = %q, want [api.clerk.com]", transport.hosts)
+	}
+}
+
+func TestConfigHandler(t *testing.T) {
+	w := httptest.NewRecorder()
+	ConfigHandler("pk_test_example").ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/auth/config", nil))
+	if w.Code != http.StatusOK || w.Body.String() != `{"publishableKey":"pk_test_example"}`+"\n" {
+		t.Fatalf("response = %d %q", w.Code, w.Body.String())
+	}
+	if got := w.Header().Get("Content-Type"); got != "application/json" {
+		t.Errorf("Content-Type = %q, want application/json", got)
 	}
 }

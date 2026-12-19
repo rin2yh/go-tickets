@@ -52,8 +52,8 @@ func main() {
 	tokenStore := checkin.SQLTokens{DB: db}
 	tokens := checkin.NewTokenHandler(tokenStore, key)
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", handler.Health)
-	mux.Handle("GET /api/auth/config", handler.AuthConfig(cloudflare.Getenv("CLERK_PUBLISHABLE_KEY")))
+	mux.HandleFunc("GET /health", health)
+	mux.Handle("GET /api/auth/config", auth.ConfigHandler(cloudflare.Getenv("CLERK_PUBLISHABLE_KEY")))
 	mux.HandleFunc("GET /api/events", events.Events)
 	mux.HandleFunc("GET /api/events/{id}", events.Event)
 	protected := auth.Authenticated

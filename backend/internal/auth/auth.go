@@ -115,9 +115,14 @@ func isAdmin(ctx context.Context, db *sql.DB, userID string) (bool, error) {
 }
 
 func unauthorized(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusUnauthorized)
-	_, _ = w.Write([]byte(`{"error":"unauthorized"}`))
+	httpx.WriteError(w, http.StatusUnauthorized, "unauthorized")
+}
+
+// ConfigHandler は、フロントエンドが Clerk を初期化するための公開鍵を返す。
+func ConfigHandler(publishableKey string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{"publishableKey": publishableKey})
+	}
 }
 
 // Authenticated requires a user identity established by the Clerk authenticator.
