@@ -21,7 +21,7 @@ description: Use this skill only when developing in a linked Git worktree. Apply
 ## mise と hooks
 
 - mise が `mise.toml` の未信頼を理由に停止した場合は、対象の `mise.toml` と関連設定を確認する。ユーザーがそのプロジェクトのhookやmise task実行を依頼している場合に限り、そのプロジェクトディレクトリだけ `mise trust` する。包括的なtrust設定は使わない。
-- hookスクリプトの内容と副作用を確認してから、対象worktreeで通常のcommit / pushを行う。hookが失敗したら原因を直して同じhookを再実行する。既にcommit済みのpost-commit hookが失敗した場合は、修正後に該当hookスクリプトを実行する。
+- hookスクリプトの内容と副作用を確認してから、対象worktreeで通常のcommit / pushを行う。hookが失敗したら原因を直して同じhookを再実行する。
 - **git hookの無効化・迂回は禁止。** `--no-verify`、`git -c core.hooksPath=...`、`HUSKY=0`、skip用環境変数や設定変更を使わない。hookの一部が実行できなければ、成功扱いにせず、停止理由を具体的に伝える。
 - pushは通常の `git push` で行い、pre-push hookを実行させる。push前にhookを手動実行した場合も、push時のhookを省略しない。
 
