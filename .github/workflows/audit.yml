@@ -22,13 +22,11 @@ jobs:
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      # ツールの版は mise.toml から入れる。
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 26.15.1
-          package-manager-cache: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: frontend/package.json
+          version: 2026.12.6
+          install_args: node pnpm
       - run: pnpm install --frozen-lockfile
         working-directory: frontend
       - run: pnpm audit --audit-level=high
@@ -41,9 +39,17 @@ jobs:
       contents: read
     steps:
       - *checkout
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          go-version-file: backend/go.mod
+          version: 2026.12.6
+          install_args: go
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml', 'backend/go.sum') }}
+          restore-keys: go-${{ runner.os }}-${{ runner.arch }}-
       - name: Run govulncheck
         working-directory: backend
         run: |

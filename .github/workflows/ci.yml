@@ -19,16 +19,12 @@ jobs:
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - &setup-node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: &setup-node-with
-          node-version: 26.15.1
-          # 自動キャッシュは packageManager が npm のときだけ効き、pnpm のこの repo では効かない。明示して止める。
-          package-manager-cache: false
-      - &setup-pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with: &setup-pnpm-with
-          package_json_file: frontend/package.json
+      # ツールの版は mise.toml の 1 か所で持ち、job ごとに要るものだけを入れる。mise 本体の版は Renovate が上げる。
+      - &setup-frontend-tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+          install_args: node pnpm
       - &install-frontend
         id: frontend_dependencies
         run: &install-frontend-run pnpm install --frozen-lockfile
@@ -49,8 +45,7 @@ jobs:
       pull-requests: write
     steps:
       - *checkout
-      - *setup-node
-      - *setup-pnpm
+      - *setup-frontend-tools
       - *install-frontend
       - name: Run tests
         run: pnpm --filter @go-tickets/${{ matrix.app }} test
@@ -73,13 +68,23 @@ jobs:
       actions: read
     steps:
       - *checkout
-      - &setup-go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: &setup-go-with
-          go-version-file: backend/go.mod
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+          install_args: go golangci-lint
+      # setup-go が持っていたモジュールとビルドのキャッシュを引き継ぐ。
+      - &cache-go
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: &cache-go-with
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml', 'backend/go.sum') }}
+          restore-keys: go-${{ runner.os }}-${{ runner.arch }}-
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.16.0
+          # mise が入れた golangci-lint を使う。
+          install-mode: none
           working-directory: backend
       - name: Check Go architecture
         run: go tool go-arch-lint check --project-path .
@@ -139,11 +144,10 @@ jobs:
       - if: &dependency-changed steps.changes.outputs.changed == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: *dependency-changed
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: *setup-node-with
-      - if: *dependency-changed
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with: *setup-pnpm-with
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+          install_args: node pnpm
       - if: *dependency-changed
         run: *install-frontend-run
         working-directory: frontend
@@ -164,8 +168,13 @@ jobs:
       - if: *dependency-changed
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: *dependency-changed
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: *setup-go-with
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+          install_args: go
+      - if: *dependency-changed
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: *cache-go-with
       - name: Run govulncheck
         if: *dependency-changed
         working-directory: backend
@@ -193,15 +202,18 @@ jobs:
       contents: read
     steps:
       - *checkout
-      - *setup-node
-      - *setup-pnpm
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+          install_args: node pnpm go npm:wrangler
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: *cache-go-with
       - *install-frontend
       - name: Build ${{ matrix.name }} frontend
         working-directory: frontend
         env:
           PUBLIC_EVENTS_JSON: '[]'
         run: pnpm --filter @go-tickets/${{ matrix.app }} build
-      - *setup-go
       - name: Build ${{ matrix.name }} Worker
         working-directory: backend
         env:
@@ -210,8 +222,6 @@ jobs:
           go tool workers-assets-gen -mode=go -o build/$WORKER_APP
           mv build/$WORKER_APP/worker.mjs build/$WORKER_APP/worker-runtime.mjs
           GOOS=js GOARCH=wasm go build -trimpath -buildvcs=false -ldflags='-s -w' -o build/$WORKER_APP/app.wasm ./cmd/$WORKER_APP
-      - &setup-wrangler
-        run: npm install --global wrangler@4.176.0
       - name: Dry-run Wrangler bundle
         working-directory: frontend
         run: wrangler deploy --config ${{ matrix.config }} --dry-run --outdir ${{ matrix.outdir }}
@@ -226,29 +236,27 @@ jobs:
       CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
     steps:
       - *checkout
-      - *setup-node
-      - *setup-pnpm
+      # mise run がタスクの前に足りないツールを入れるので、全部を入れておく。
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: *cache-go-with
       - *install-frontend
       - run: pnpm --filter @go-tickets/e2e exec playwright install --with-deps chromium
         working-directory: frontend
-      - *setup-wrangler
+      # 手元の mise run e2e と同じタスクで、QR 受付の使い捨ての鍵を足し、E2E 用の D1 を作り直す。
       - name: Prepare isolated local D1
         run: |
-          umask 077
-          cat > .dev.vars <<EOF
-          CLERK_SECRET_KEY=$CLERK_SECRET_KEY
-          CHECK_IN_TOKEN_KEY=klocal:$(openssl rand -base64 32)
-          EOF
-          wrangler d1 migrations apply go-tickets --config wrangler.public.jsonc --local --persist-to .wrangler/e2e
-          wrangler d1 execute go-tickets --config wrangler.public.jsonc --local --persist-to .wrangler/e2e --file backend/scripts/seed-local.sql
-          wrangler d1 execute go-tickets --config wrangler.public.jsonc --local --persist-to .wrangler/e2e --file frontend/e2e/fixtures/check-in-seed.sql
+          (umask 077 && printf 'CLERK_SECRET_KEY=%s\n' "$CLERK_SECRET_KEY" > .dev.vars)
+          mise run ensure-check-in-key
+          mise run e2e-prepare
       - name: Build Public frontend assets
         working-directory: frontend
         run: PUBLIC_EVENTS_JSON="$(cat e2e/fixtures/public-events.json)" pnpm --filter @go-tickets/public build
       - name: Build Admin frontend assets
         working-directory: frontend
         run: pnpm --filter @go-tickets/admin build
-      - *setup-go
       - name: Build Public Worker
         working-directory: backend
         env:
