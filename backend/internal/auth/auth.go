@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -12,7 +11,9 @@ import (
 	"github.com/clerk/clerk-sdk-go/v2"
 	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
 	"github.com/clerk/clerk-sdk-go/v2/jwks"
+	"github.com/stephenafamo/bob"
 
+	"github.com/rin2yh/go-tickets/internal/dbmodel"
 	httpx "github.com/rin2yh/go-tickets/x/http"
 )
 
@@ -107,13 +108,6 @@ func (a *Authenticator) hasAuthorizedParty(party string) bool {
 	return ok
 }
 
-// isAdmin reports whether the Clerk user ID is present in the administrators table.
-func isAdmin(ctx context.Context, db *sql.DB, userID string) (bool, error) {
-	var admin bool
-	err := db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM administrators WHERE clerk_user_id = ?)", userID).Scan(&admin)
-	return admin, err
-}
-
 func unauthorized(w http.ResponseWriter, _ *http.Request) {
 	httpx.WriteError(w, http.StatusUnauthorized, "unauthorized")
 }
@@ -138,9 +132,10 @@ func Authenticated(next http.Handler) http.Handler {
 
 // AdminOnly requires an authenticated user that is present in the administrators table.
 func AdminOnly(db *sql.DB) func(http.Handler) http.Handler {
+	exec := bob.NewDB(db)
 	return func(next http.Handler) http.Handler {
 		return Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			admin, err := isAdmin(r.Context(), db, httpx.UserID(r))
+			admin, err := dbmodel.AdministratorExists(r.Context(), exec, httpx.UserID(r))
 			if err != nil {
 				httpx.WriteError(w, http.StatusInternalServerError, "database_error")
 				return
