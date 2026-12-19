@@ -124,6 +124,7 @@
       }
     ],
     "react/react-in-jsx-scope": "off",
+    "react/todo": "error",
     "jsx-a11y/prefer-tag-over-role": "off",
     "eslint-js/no-restricted-syntax": [
       "warn",
