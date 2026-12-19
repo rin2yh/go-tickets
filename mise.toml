@@ -28,7 +28,8 @@ run = "git config --local core.hooksPath .githooks"
 
 [tasks.e2e]
 description = "Run Playwright E2E tests with isolated local D1"
-depends = ["ensure-check-in-key"]
+# 前の回の申込が残ると、取消済みのチケットに再申込できず落ちる。毎回 .wrangler/e2e を作り直す。
+depends = ["ensure-check-in-key", "e2e-prepare"]
 env = { _.file = ".dev.vars" }
 dir = "frontend"
 run = "pnpm --filter @go-tickets/e2e test"
