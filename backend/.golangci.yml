@@ -8,9 +8,18 @@ formatters:
 
 linters:
   enable:
+    - errorlint
     - forbidigo
+    - gocritic
     - importas
+    - intrange
+    - modernize
   settings:
+    gocritic:
+      # 既定の検査は入れず、if-else の連なりを switch に寄せる検査だけを使う。
+      disable-all: true
+      enabled-checks:
+        - ifElseChain
     importas:
       # x/http は net/http と並べて使うので、どのファイルでも httpx と別名を書いて読み分ける。
       # パッケージ名も httpx だが、別名を省くと import の行だけでは net/http と見分けにくい。

@@ -78,7 +78,6 @@ deps:
     mayDependOn:
       - dbmodel
       - event-query
-      - ticket
       - http
 
   public:
