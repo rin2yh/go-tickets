@@ -3,28 +3,22 @@ import { Result } from "@praha/byethrow";
 import type { Event, EventField, EventInput, EventSummary } from "../model/event";
 import { EventInputError } from "../model/event";
 import { TicketInputError, type TicketField } from "../model/ticket";
-import { NetworkError } from "../../../shared/lib/network";
+import { fetchWithToken, type TokenGetter } from "../../../shared/lib/network";
 
-export function fetchEvents(getToken: () => Promise<string | null>) {
+const LOAD_FAILURE_MESSAGE = "イベントを読み込めません";
+
+export function fetchEvents(getToken: TokenGetter) {
   return Result.pipe(
-    Result.try({
-      try: async () => {
-        const token = await getToken();
-        return fetch("/api/admin/events", {
-          headers: { Authorization: `Bearer ${token ?? ""}` },
-        });
-      },
-      catch: (error) => new NetworkError(error),
-    }),
+    fetchWithToken(getToken, LOAD_FAILURE_MESSAGE, "/api/admin/events"),
     Result.andThen((response) => {
-      if (!response.ok) return Result.fail(new Error("イベントを読み込めません"));
+      if (!response.ok) return Result.fail(new Error(LOAD_FAILURE_MESSAGE));
 
       return Result.try({
         try: async () => {
           const events: EventSummary[] = await response.json();
           return events;
         },
-        catch: (error) => new Error("イベントを読み込めません", { cause: error }),
+        catch: (error) => new Error(LOAD_FAILURE_MESSAGE, { cause: error }),
       });
     }),
   );
@@ -34,7 +28,7 @@ export function eventListKey() {
   return ["admin", "events"] as const;
 }
 
-export function eventsQueryOptions(getToken: () => Promise<string | null>) {
+export function eventsQueryOptions(getToken: TokenGetter) {
   return queryOptions({
     queryKey: eventListKey(),
     queryFn: async () => Result.unwrap(await fetchEvents(getToken)),
@@ -42,21 +36,14 @@ export function eventsQueryOptions(getToken: () => Promise<string | null>) {
   });
 }
 
-export function createEvent(getToken: () => Promise<string | null>, input: EventInput) {
+const CREATE_FAILURE_MESSAGE = "イベントを作成できません";
+
+export function createEvent(getToken: TokenGetter, input: EventInput) {
   return Result.pipe(
-    Result.try({
-      try: async () => {
-        const token = await getToken();
-        return fetch("/api/events", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token ?? ""}`,
-          },
-          body: JSON.stringify(input),
-        });
-      },
-      catch: (error) => new NetworkError(error),
+    fetchWithToken(getToken, CREATE_FAILURE_MESSAGE, "/api/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
     }),
     Result.andThen((response) => {
       const body = Result.try({
@@ -64,7 +51,7 @@ export function createEvent(getToken: () => Promise<string | null>, input: Event
           const payload: { error?: string; id?: number } = await response.json();
           return payload;
         },
-        catch: (error) => new Error("イベントを作成できません", { cause: error }),
+        catch: (error) => new Error(CREATE_FAILURE_MESSAGE, { cause: error }),
       });
 
       if (!response.ok) {
@@ -80,7 +67,7 @@ export function createEvent(getToken: () => Promise<string | null>, input: Event
       return Result.pipe(
         body,
         Result.andThen((payload) => {
-          if (!payload.id) return Result.fail(new Error("イベントを作成できません"));
+          if (!payload.id) return Result.fail(new Error(CREATE_FAILURE_MESSAGE));
           return Result.succeed(payload.id);
         }),
       );
@@ -178,7 +165,7 @@ function createErrorMessage(code: string | undefined, input: EventInput): ErrorD
   };
   return (
     fieldErrorDetail(code, input) ?? {
-      message: (code && messages[code]) || "イベントを作成できません",
+      message: (code && messages[code]) || CREATE_FAILURE_MESSAGE,
     }
   );
 }
@@ -189,17 +176,9 @@ export class EventRequestError extends Error {
   }
 }
 
-export function fetchEvent(eventId: string, getToken: () => Promise<string | null>) {
+export function fetchEvent(eventId: string, getToken: TokenGetter) {
   return Result.pipe(
-    Result.try({
-      try: async () => {
-        const token = await getToken();
-        return fetch(`/api/admin/events/${eventId}`, {
-          headers: { Authorization: `Bearer ${token ?? ""}` },
-        });
-      },
-      catch: (error) => new NetworkError(error),
-    }),
+    fetchWithToken(getToken, LOAD_FAILURE_MESSAGE, `/api/admin/events/${eventId}`),
     Result.andThen((response) => {
       if (!response.ok) return Result.fail(new EventRequestError(response.status));
 
@@ -208,7 +187,7 @@ export function fetchEvent(eventId: string, getToken: () => Promise<string | nul
           const event: Event = await response.json();
           return event;
         },
-        catch: (error) => new Error("イベントを読み込めません", { cause: error }),
+        catch: (error) => new Error(LOAD_FAILURE_MESSAGE, { cause: error }),
       });
     }),
   );
@@ -218,7 +197,7 @@ export function eventKey(eventId: string) {
   return ["admin", "events", eventId] as const;
 }
 
-export function eventQueryOptions(eventId: string, getToken: () => Promise<string | null>) {
+export function eventQueryOptions(eventId: string, getToken: TokenGetter) {
   return queryOptions({
     queryKey: eventKey(eventId),
     queryFn: async () => Result.unwrap(await fetchEvent(eventId, getToken)),
@@ -226,26 +205,19 @@ export function eventQueryOptions(eventId: string, getToken: () => Promise<strin
   });
 }
 
+const SAVE_FAILURE_MESSAGE = "保存できませんでした";
+
 export function saveEventChange(
-  getToken: () => Promise<string | null>,
+  getToken: TokenGetter,
   path: string,
   method: string,
   body: Record<string, string | number | null>,
 ) {
   return Result.pipe(
-    Result.try({
-      try: async () => {
-        const token = await getToken();
-        return fetch(path, {
-          method,
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token ?? ""}`,
-          },
-          body: JSON.stringify(body),
-        });
-      },
-      catch: (error) => new NetworkError(error),
+    fetchWithToken(getToken, SAVE_FAILURE_MESSAGE, path, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
     }),
     Result.andThen((response) => {
       const payload = Result.try({
@@ -253,7 +225,7 @@ export function saveEventChange(
           const result: { error?: string } = await response.json();
           return result;
         },
-        catch: (error) => new Error("保存できませんでした", { cause: error }),
+        catch: (error) => new Error(SAVE_FAILURE_MESSAGE, { cause: error }),
       });
 
       if (!response.ok) {
@@ -280,31 +252,24 @@ export function saveErrorMessage(code: string | undefined, body: EventBody = {})
   };
   return (
     fieldErrorDetail(code, body) ?? {
-      message: (code && messages[code]) || "保存できませんでした",
+      message: (code && messages[code]) || SAVE_FAILURE_MESSAGE,
     }
   );
 }
 
-export function deleteEvent(getToken: () => Promise<string | null>, eventId: number) {
+export function deleteEvent(getToken: TokenGetter, eventId: number) {
   return deleteResource(getToken, `/api/events/${eventId}`);
 }
 
-export function deleteTicketType(getToken: () => Promise<string | null>, ticketTypeId: number) {
+export function deleteTicketType(getToken: TokenGetter, ticketTypeId: number) {
   return deleteResource(getToken, `/api/ticket-types/${ticketTypeId}`);
 }
 
-function deleteResource(getToken: () => Promise<string | null>, path: string) {
+const DELETE_FAILURE_MESSAGE = "削除できませんでした";
+
+function deleteResource(getToken: TokenGetter, path: string) {
   return Result.pipe(
-    Result.try({
-      try: async () => {
-        const token = await getToken();
-        return fetch(path, {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${token ?? ""}` },
-        });
-      },
-      catch: (error) => new NetworkError(error),
-    }),
+    fetchWithToken(getToken, DELETE_FAILURE_MESSAGE, path, { method: "DELETE" }),
     Result.andThen((response) => {
       if (response.ok) return Result.succeed(undefined);
 
@@ -314,7 +279,7 @@ function deleteResource(getToken: () => Promise<string | null>, path: string) {
             const payload: { error?: string } = await response.json();
             return payload;
           },
-          catch: (error) => new Error("削除できませんでした", { cause: error }),
+          catch: (error) => new Error(DELETE_FAILURE_MESSAGE, { cause: error }),
         }),
         Result.orElse(() => Result.succeed({ error: undefined })),
         Result.andThen((payload) => Result.fail(new Error(deleteErrorMessage(payload.error)))),
@@ -332,5 +297,5 @@ export function deleteErrorMessage(code?: string) {
     last_ticket_of_published_event:
       "公開中のイベントの最後のチケット種別は削除できません。下書きに戻してから削除してください",
   };
-  return (code && messages[code]) || "削除できませんでした";
+  return (code && messages[code]) || DELETE_FAILURE_MESSAGE;
 }

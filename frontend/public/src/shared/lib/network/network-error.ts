@@ -1,3 +1,4 @@
+// admin の shared/lib/network/network-error.ts と同じ内容。直すときは両方を直す。
 const NETWORK_FAILURE_MESSAGE = "通信に失敗しました。接続を確かめて、もう一度お試しください";
 
 /**
