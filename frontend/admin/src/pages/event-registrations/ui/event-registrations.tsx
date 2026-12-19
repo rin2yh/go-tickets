@@ -14,7 +14,7 @@ import {
   TableRow,
 } from "@go-tickets/ui/components/table";
 import { useEvent, registrationsQueryOptions } from "../../../entities/event";
-import { formatJST } from "../../../shared/lib/datetime";
+import { formatRegistrationDate } from "../model/registration-date";
 export interface EventRegistrationsPageProps {
   eventId: string;
   status: "active" | "cancelled";
@@ -23,11 +23,6 @@ export interface EventRegistrationsPageProps {
   onSearchChange: (
     next: Partial<{ status: "active" | "cancelled"; ticket: string; page: number }>,
   ) => void;
-}
-
-function formatRegistrationDate(value: string) {
-  const normalized = /Z$|[+-]\d\d:\d\d$/.test(value) ? value : `${value.replace(" ", "T")}Z`;
-  return formatJST(normalized, "medium");
 }
 
 export function EventRegistrationsPage(props: EventRegistrationsPageProps) {

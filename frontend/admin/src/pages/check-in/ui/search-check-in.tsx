@@ -10,7 +10,7 @@ import { checkInsQueryOptions } from "../../../entities/check-in";
 import { AttendeeList } from "./attendee-list";
 import { Pagination } from "./pagination";
 
-export interface CheckInSearchChange {
+interface CheckInSearchChange {
   event?: string;
   q?: string;
   page?: number;

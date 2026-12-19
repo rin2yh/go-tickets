@@ -1,9 +1,5 @@
 import { Button } from "@go-tickets/ui/components/button";
-
-export interface PublishBlocker {
-  id: number;
-  label: string;
-}
+import type { PublishBlocker } from "../model/publish-blockers";
 
 /** 公開に足りないものがあれば保存を押せなくし、不足をすべてボタンの下に出す。 */
 export function SaveButton({
