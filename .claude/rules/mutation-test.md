@@ -87,8 +87,8 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 | `internal/event` | `SQLCommand.CreateEvent`・`UpdateEvent` | 公開状態の空の判定 `== ""` を `<= ""` に（conditional_binary、2 件） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
 | `internal/event` | `SQLCommand.UpdateEvent`・`DeleteEvent` | `RowsAffected` のエラーの判定を false・ブロックを空・エラーを nil に（6 件） | SQLite の driver は `RowsAffected` でエラーを返さない |
 | `internal/event` | `SQLCommand.UpdateEvent`・`DeleteEvent` | 更新・削除した行数の判定 `== 0` を `<= 0` に（conditional_binary、2 件） | 行数は負にならないので、判定が変わらない |
-| `internal/event` | `SQLCommand`・`SQLQuery` の各関数 | `fmt.Errorf` の前置きの文言を `""` に（string_literal、6 件） | 利用者に返さないエラーの文言。テストはエラーの有無と種類で確かめる |
-| `internal/event` | `ErrNotFound` | エラーの文言 `"event_not_found"` を `""` に（string_literal） | 利用者には返さない。ハンドラは `errors.Is` で見て `"not_found"` を返す |
+| `internal/event` | `SQLQuery` の各関数 | `fmt.Errorf` の前置きの文言を `""` に（string_literal、3 件） | 利用者に返さないエラーの文言。テストはエラーの有無と種類で確かめる。`SQLCommand` の `dbError` の前置きは、閉じた DB のテストで文言まで確かめる |
+| `internal/event` | `ErrNotFound`・`ErrIncomplete`・`ErrTicketTypesRequired`・`ErrInvalidRegistrationPeriod` | エラーの文言を `""` に（string_literal、4 件） | 利用者には返さない。ハンドラは `errors.Is` で見て、自分のコード（`"not_found"` など）を返す。DB の誤りとの照合は `dbErrors` の文字列で行い、Err の文言は使わない |
 | `internal/event` | `Handler.CreateEvent`・`UpdateEvent`・`eventBody.input` | エラーコードの空の判定 `!= ""` を `> ""` に（4 件）、`== ""` を `<= ""` に（1 件）（conditional_binary） | 文字列は `""` でなければ `""` より大きく、`""` 以下なら `""` だけなので、判定が変わらない |
 | `internal/event` | `Handler.CreateEvent`・`UpdateEvent` | 公開状態の判定 `== StatusPublished` を `>= StatusPublished` に（conditional_binary、2 件） | `eventBody.input` が公開状態を `"draft"` と `"published"` に限り、`"draft"` は `"published"` より小さいので、判定が変わらない |
 | `internal/event` | `eventBody` | `name`・`description` の JSON タグを `""` に（string_literal、2 件） | `encoding/json` はキーを大文字小文字を区別せずに照らすので、フィールド名 `Name`・`Description` でも同じキーを読む |

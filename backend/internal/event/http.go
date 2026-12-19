@@ -229,15 +229,15 @@ func writeEventError(w http.ResponseWriter, err error) {
 		httpx.WriteError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	if strings.Contains(err.Error(), "event_incomplete") {
+	if errors.Is(err, ErrIncomplete) {
 		httpx.WriteError(w, http.StatusBadRequest, "event_incomplete")
 		return
 	}
-	if strings.Contains(err.Error(), "ticket_types_required") {
+	if errors.Is(err, ErrTicketTypesRequired) {
 		httpx.WriteError(w, http.StatusBadRequest, "ticket_types_required")
 		return
 	}
-	if strings.Contains(err.Error(), "invalid_registration_period") {
+	if errors.Is(err, ErrInvalidRegistrationPeriod) {
 		httpx.WriteError(w, http.StatusBadRequest, "ticket_registration_period_required")
 		return
 	}

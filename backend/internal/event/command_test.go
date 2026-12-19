@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -92,6 +94,26 @@ func TestDeleteEventRejected(t *testing.T) {
 	})
 }
 
+// TestUpdateEventPublishRejected は、公開への更新をトリガーが拒んだとき、その Err を返し、下書きのまま残すことを確かめる。
+func TestUpdateEventPublishRejected(t *testing.T) {
+	type input struct {
+		setup string
+		id    int64
+	}
+	testx.NewTable[input, error](t,
+		testx.NewCase("event without ticket types", input{setup: `INSERT INTO events(id, name) VALUES (5, 'Empty')`, id: 5}, event.ErrTicketTypesRequired),
+		testx.NewCase("ticket types without registration period", input{setup: draftEventSeed, id: 4}, event.ErrInvalidRegistrationPeriod),
+	).Run(func(t *testing.T, in input, want error) {
+		db := seededDB(t, in.setup)
+		start, end := "2099-01-01T00:00:00Z", "2099-01-02T00:00:00Z"
+		input := event.EventInput{Name: "Event", Description: "Details", StartsAt: &start, EndsAt: &end, PublicationStatus: "published"}
+		if err := (event.SQLCommand{DB: db}).UpdateEvent(context.Background(), in.id, input); !errors.Is(err, want) {
+			t.Fatalf("UpdateEvent() error = %v; want %v", err, want)
+		}
+		assertStoredStatus(t, db, strconv.FormatInt(in.id, 10), "draft")
+	})
+}
+
 func seededDB(t *testing.T, setup string) *sql.DB {
 	t.Helper()
 	db := store.NewDB(t)
@@ -142,20 +164,23 @@ func TestCommandDatabaseErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	command, ctx := event.SQLCommand{DB: db}, context.Background()
-	if id, err := command.CreateEvent(ctx, event.EventInput{Name: "Event"}); err == nil || id != 0 {
-		t.Fatalf("CreateEvent() = %d, %v; want 0 and an error", id, err)
+	id, createErr := command.CreateEvent(ctx, event.EventInput{Name: "Event"})
+	if id != 0 {
+		t.Fatalf("CreateEvent() id = %d; want 0", id)
 	}
-	known := []error{event.ErrNotFound, event.ErrPublished, event.ErrHasRegistrations}
-	for name, err := range map[string]error{
-		"UpdateEvent": command.UpdateEvent(ctx, 1, event.EventInput{Name: "Event"}),
-		"DeleteEvent": command.DeleteEvent(ctx, 1),
+	known := []error{event.ErrNotFound, event.ErrPublished, event.ErrHasRegistrations, event.ErrIncomplete, event.ErrTicketTypesRequired, event.ErrInvalidRegistrationPeriod}
+	// 表に無い誤りは、操作の名前を前に付けて包んで返す。
+	for prefix, err := range map[string]error{
+		"create event: ": createErr,
+		"update event: ": command.UpdateEvent(ctx, 1, event.EventInput{Name: "Event"}),
+		"delete event: ": command.DeleteEvent(ctx, 1),
 	} {
-		if err == nil {
-			t.Fatalf("%s() error = nil", name)
+		if err == nil || !strings.HasPrefix(err.Error(), prefix) {
+			t.Fatalf("error = %v; want a database error starting with %q", err, prefix)
 		}
 		for _, k := range known {
 			if errors.Is(err, k) {
-				t.Fatalf("%s() error = %v; want a database error, not %v", name, err, k)
+				t.Fatalf("error = %v; want a database error, not %v", err, k)
 			}
 		}
 	}
