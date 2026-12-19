@@ -22,23 +22,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@go-tickets/ui/components/card";
-import {
-  eventKey,
-  eventListKey,
-  deleteErrorMessage,
-  deleteEvent,
-  useEvent,
-  type Event,
-} from "../../../entities/event";
-
-/** 削除できないイベントなら理由を返す。削除できるなら空文字。 */
-function eventDeleteBlocker(event: Event): string {
-  if (event.publication_status === "published") return deleteErrorMessage("event_published");
-  const hasRegistrations = event.ticket_types.some(
-    (ticket) => (ticket.registration_count ?? 0) > 0,
-  );
-  return hasRegistrations ? deleteErrorMessage("has_registrations") : "";
-}
+import { eventKey, eventListKey, deleteEvent, useEvent } from "../../../entities/event";
+import { eventDeleteBlocker } from "../model/event-delete-blocker";
 
 export function DeleteEvent({ eventId }: { eventId: string }) {
   const event = useEvent();

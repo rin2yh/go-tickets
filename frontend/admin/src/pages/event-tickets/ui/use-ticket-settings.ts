@@ -3,35 +3,21 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Result } from "@praha/byethrow";
 import {
-  type Event,
   type TicketField,
-  type TicketFieldErrors,
   type TicketType,
   type TicketTypeInput,
-  TicketInputError,
   eventKey,
-  deleteErrorMessage,
   deleteTicketType,
   saveEventChange,
   useEvent,
   validateTicketInput,
 } from "../../../entities/event";
-import { toLocal, toUTC } from "../../../shared/lib/datetime";
-
-export interface TicketForm {
-  name: string;
-  capacity: string;
-  starts: string;
-  ends: string;
-}
+import { toLocal } from "../../../shared/lib/datetime";
+import { ticketDeleteBlocker } from "../model/ticket-delete-blocker";
+import { errorsOf, toInput, type FormErrors, type TicketForm } from "../model/ticket-form";
 
 /** 既存の券種は id、新規作成フォームは "new" で、エラーをフォームごとに分けて持つ。 */
 type FormKey = number | "new";
-
-export interface FormErrors {
-  fields: TicketFieldErrors;
-  form: string;
-}
 
 const noErrors: FormErrors = { fields: {}, form: "" };
 
@@ -47,31 +33,6 @@ interface Change {
   path: string;
   method: "PUT" | "POST";
   body: TicketTypeInput;
-}
-
-/** 削除できない券種なら理由を返す。削除できるなら空文字。 */
-function ticketDeleteBlocker(event: Event, ticket: TicketType): string {
-  if ((ticket.registration_count ?? 0) > 0) return deleteErrorMessage("has_registrations");
-  if (event.publication_status === "published" && event.ticket_types.length === 1)
-    return deleteErrorMessage("last_ticket_of_published_event");
-  return "";
-}
-
-function toInput(value: TicketForm): TicketTypeInput {
-  return {
-    name: value.name,
-    capacity: value.capacity.trim() === "" ? Number.NaN : Number(value.capacity),
-    registration_starts_at: toUTC(value.starts),
-    registration_ends_at: toUTC(value.ends),
-  };
-}
-
-function errorsOf(error: Error): FormErrors {
-  if (!(error instanceof TicketInputError)) return { fields: {}, form: error.message };
-  return {
-    fields: Object.fromEntries(error.fields.map((field) => [field, error.message])),
-    form: "",
-  };
 }
 
 export function useTicketSettings(eventId: string) {

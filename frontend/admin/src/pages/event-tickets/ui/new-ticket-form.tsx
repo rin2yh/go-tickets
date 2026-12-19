@@ -9,7 +9,7 @@ import {
 import { FieldError } from "@go-tickets/ui/components/field";
 import { Input } from "@go-tickets/ui/components/input";
 import { Label } from "@go-tickets/ui/components/label";
-import { type TicketForm, type FormErrors } from "./use-ticket-settings";
+import { type TicketForm, type FormErrors } from "../model/ticket-form";
 import { FormAlert } from "./form-alert";
 
 export function NewTicketForm({
