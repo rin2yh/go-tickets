@@ -1,4 +1,3 @@
-// 一時: PR のコメントの確かめのための変更。マージ前に戻す。
 package profile
 
 import (
