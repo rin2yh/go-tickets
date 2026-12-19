@@ -1,2 +1,4 @@
 frontend/admin/src/routeTree.gen.ts linguist-generated=true
 backend/**/mock_gen_test.go linguist-generated=true
+# go mod（go get・go mod tidy）が書く。linguist は go.sum を自動では生成物とみなさない。
+backend/go.sum linguist-generated=true
