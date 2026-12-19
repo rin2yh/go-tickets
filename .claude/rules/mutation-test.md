@@ -33,12 +33,20 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 
 ## PR のコメント
 
-- PR では、`comment` の job が結果を PR のコメントに載せる。本文は `scripts/mutation-comment.sh` が `mutation-report.json` から作る
-- コメントは PR に 1 つだけ。本文の先頭の目印 `<!-- mutation-report -->` で github-actions[bot] のコメントを探し、あれば更新する。目印を変えると古いコメントが残る
-- 載せるもの: 流したファイルの数、score・killed・survived・not viable、ファイルごとの score、生き残った変異（ファイル・行・種類・変異の前後）。生き残りは上位 20 件までで、残りは「ほか M 件」とし、全件は artifact に任せる
-- 差（`+/-`）は main の基準との比べ。基準は main の週次（または手動）の全体の実行のうち成功した最新のものの `mutation-report-full` で、PR で流したファイルだけを比べる。基準が取れないとき（まだ全体の実行が無い・artifact の期限切れ）は差を出さず、その旨を書く。基準は最大 1 週間古いので、差は目安として読む
-- 対象のファイルが無い PR（テストだけを変えた PR など）は、コメントを新しく出さない。前の push で出したコメントがあれば「対象なし」に書き換える。gomu が報告を書く前に失敗したときは、その旨と実行のリンクを出す
-- gomu は PR のコードを動かすので、`changed` の job には読み取りの権限しか与えない。コメントを書く `comment` の job は PR のテストを動かさず（checkout は `scripts/mutation-comment.sh` だけ）、`actions: read`・`contents: read`・`pull-requests: write` だけを持つ
+- PR では、`comment` の job が結果を PR のコメントに載せる。本文は `scripts/mutation-comment.sh` が `mutation-report.json` から作る。形は octocov のコメント（Code Metrics Report）にそろえる
+- コメントは PR に 1 つだけ。末尾の目印 `<!-- mutation-report -->` を含む github-actions[bot] のコメントを探し、あれば更新する。目印を変えると古いコメントが残る
+- 中身（上から）:
+  - 表: Mutation Score と Survived の、main・この PR・差。Score はこの実行へのリンク
+  - Details（たたむ）: Files・Mutants・Killed・Survived・Timed out・Not viable を diff の枠で。よくなった行は `+`、悪くなった行は `-`
+  - ファイルごとの Mutation Score・差・Survived（main との差）。ファイル名は PR の head の blob へのリンク
+  - Surviving mutants: 生き残った変異の短い説明と、何をすればよいか（テストを足す、または「生き残りの扱い」に従い「受け入れた生き残り」に載せる。どちらも PR の head の blob へのリンク）。表は「場所（行へのリンク）・テストが落ちなかった書き換え（何を何にしたか）・その行のソース」。上位 10 件を見せ、残りは「ほか M 件」でたたむ。main より増えた分に 🆕 を付ける
+  - 末尾の注記: main の基準の出どころ、`Reported by gomu` と目印
+- 書き換えの文は gomu の `original`・`mutated`・`type` から組み立て、行のソースは checkout した Go のファイルから読む（gomu v0.3.0 の報告には関数名も前後のソースも入らない）
+- 差は main の基準との比べ。基準は main の週次（または手動）の全体の実行のうち成功した最新のものの `mutation-report-full` で、PR で流したファイルだけを比べる。基準は最大 1 週間古いので、差は目安として読む。基準が取れないとき（全体の実行が無い・artifact の期限切れ）は差を `-` にし、その旨を書く
+- 🆕 は、行番号が main とずれるので、ファイル・種類・書き換えの組で数えて main より多い分とする（目安）
+- score は gomu と同じく killed / (全体 - not viable)。timed out は殺せなかった側に数える。CI は手元より遅く、手元では殺せる変異が timed out になることがある
+- 対象のファイルが無い PR（テストだけを変えた PR など）は、コメントを新しく出さない。前の push で出したコメントがあれば「対象なし」に書き換える。gomu が報告を書く前に失敗したときは、その旨を出す
+- gomu は PR のコードを動かすので、`changed` の job には読み取りの権限しか与えない。コメントを書く `comment` の job は PR のテストを動かさず（checkout は script と Go のソースだけで、ソースは読むだけ）、`actions: read`・`contents: read`・`pull-requests: write` だけを持つ
 - fork からの PR はトークンが読み取りだけになるので、`comment` の job を飛ばす。`pull_request_target` と秘密は使わない
 - 本文を手元で確かめるときは `scripts/mutation-comment.sh backend/mutation-report.json` を流す（2 つ目の引数に main の報告を渡すと差も出る）
 

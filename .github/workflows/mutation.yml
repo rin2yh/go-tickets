@@ -82,7 +82,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: scripts/mutation-comment.sh
+          # 生き残った変異の行を載せるため、Go のソースも読む（動かさない）。
+          sparse-checkout: |
+            /scripts/mutation-comment.sh
+            /backend/**/*.go
           sparse-checkout-cone-mode: false
       - name: Download reports
         # 対象のファイルが無い PR では報告が無い。main の基準は週次（または手動）の全体の実行のうち、成功した最新のもの。
@@ -91,23 +94,28 @@ jobs:
             echo "No mutation report for this pull request."
           base=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow mutation.yml --branch main --status success --limit 20 \
             --json databaseId,event,headSha,createdAt \
-            --jq '[.[] | select(.event != "pull_request")][0] // empty | "\(.databaseId) \(.createdAt[0:10]) \(.headSha[0:7])"')
+            --jq '[.[] | select(.event != "pull_request")][0] // empty | "\(.databaseId) \(.createdAt[0:10]) \(.headSha)"')
           if [ -n "$base" ]; then
             read -r run_id day sha <<< "$base"
             if gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name mutation-report-full --dir reports/main; then
-              echo "BASE_LABEL=$day の全体の実行（$sha）" >> "$GITHUB_ENV"
+              {
+                echo "BASE_DATE=$day"
+                echo "BASE_SHA=$sha"
+              } >> "$GITHUB_ENV"
             fi
           fi
       - name: Write comment
         run: scripts/mutation-comment.sh reports/pr/mutation-report.json reports/main/mutation-report.json > comment.md
         env:
           GOMU_OUTCOME: ${{ needs.changed.outputs.gomu }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       - name: Post or update comment
-        # 目印で始まる github-actions[bot] のコメントがあれば更新する。無ければ、報告があるときだけ新しく出す。
+        # 目印を含む github-actions[bot] のコメントがあれば更新する。無ければ、報告があるときだけ新しく出す。
         run: |
           id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
-            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- mutation-report -->"))) | .id' | sed -n 1p)
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- mutation-report -->"))) | .id' | sed -n 1p)
           if [ -n "$id" ]; then
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@comment.md > /dev/null
             echo "Updated comment $id."
