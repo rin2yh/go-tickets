@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/rin2yh/go-tickets/x/http"
+	httpx "github.com/rin2yh/go-tickets/x/http"
 )
 
 type Handler struct {

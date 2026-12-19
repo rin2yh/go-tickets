@@ -9,7 +9,15 @@ formatters:
 linters:
   enable:
     - forbidigo
+    - importas
   settings:
+    importas:
+      # x/http は net/http と並べて使うので、どのファイルでも httpx と別名を書いて読み分ける。
+      # パッケージ名も httpx だが、別名を省くと import の行だけでは net/http と見分けにくい。
+      no-unaliased: true
+      alias:
+        - pkg: github.com/rin2yh/go-tickets/x/http
+          alias: httpx
     forbidigo:
       # 変数名ではなく型で照合する。v2 のキーは analyze-types（ハイフン）。analyze_types は黙って無視される。
       analyze-types: true
