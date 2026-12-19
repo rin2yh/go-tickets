@@ -10,29 +10,63 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// NewDB は、migrations の移行をすべて当てた SQLite を返す。
 func NewDB(t testing.TB) *sql.DB {
+	t.Helper()
+	db := Open(t)
+	for _, name := range Migrations(t) {
+		Migrate(t, db, name)
+	}
+	return db
+}
+
+// Open は、移行を当てていない空の SQLite を返す。外部キーの検査は有効にする。
+func Open(t testing.TB) *sql.DB {
 	t.Helper()
 	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "ticket.db")+"?_pragma=foreign_keys(1)")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
 
+// Migrations は、migrations/*.sql のファイル名を名前の順に返す。
+func Migrations(t testing.TB) []string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(migrationsDir(t), "*.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(paths) == 0 {
+		t.Fatal("no migrations found")
+	}
+	names := make([]string, len(paths))
+	for i, path := range paths {
+		names[i] = filepath.Base(path)
+	}
+	return names
+}
+
+// Migrate は、migrations の name の移行を db に当てる。
+func Migrate(t testing.TB, db *sql.DB, name string) {
+	t.Helper()
+	migration, err := os.ReadFile(filepath.Join(migrationsDir(t), name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(string(migration)); err != nil {
+		t.Fatalf("apply %s: %v", name, err)
+	}
+}
+
+func migrationsDir(t testing.TB) string {
+	t.Helper()
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("locate store helper")
 	}
-	migrationsDir := filepath.Join(filepath.Dir(file), "..", "..", "..", "migrations")
-	for _, name := range []string{"0001_init.sql", "0002_administrators.sql", "0003_event_details_and_registration_periods.sql", "0004_participant_profiles.sql", "0005_deletion_policy.sql", "0006_check_ins.sql", "0007_check_in_tokens.sql", "0008_check_in_key_versions.sql", "0009_publish_requires_ticket_types.sql"} {
-		migration, err := os.ReadFile(filepath.Join(migrationsDir, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := db.Exec(string(migration)); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
-		}
-	}
-	return db
+	return filepath.Join(filepath.Dir(file), "..", "..", "..", "migrations")
 }
 
 func Seed(t testing.TB, db *sql.DB) {

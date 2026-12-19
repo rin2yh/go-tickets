@@ -77,7 +77,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 		for _, group := range subtestsIn(test.decl.Body, pass) {
 			for i := 1; i < len(group); i++ {
-				for j := 0; j < i; j++ {
+				for j := range i {
 					if compareNodes(pass, group[j].body, pass, group[i].body) {
 						name := group[i].name
 						if name == "" {

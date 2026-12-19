@@ -82,7 +82,7 @@ func TestParseKeyRejects(t *testing.T) {
 		if err == nil || key != nil || !strings.Contains(err.Error(), want.message) {
 			t.Fatalf("ParseKey() = %v, %v; want error containing %q", key, err, want.message)
 		}
-		for _, entry := range strings.Split(in.raw, ",") {
+		for entry := range strings.SplitSeq(in.raw, ",") {
 			if _, secret, ok := strings.Cut(entry, ":"); ok && len(secret) > 8 && strings.Contains(err.Error(), secret) {
 				t.Fatalf("error %q contains key material", err)
 			}

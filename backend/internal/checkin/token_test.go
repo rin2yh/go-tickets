@@ -41,8 +41,9 @@ func storedVersion(t *testing.T, db *sql.DB) string {
 	return version
 }
 
-func resolveToken(db *sql.DB, eventID int64, token string) (checkin.Resolution, error) {
-	return (checkin.SQLTokens{DB: db}).Resolve(context.Background(), eventID, token)
+// resolveToken は、event 1 の受付として token を読む。
+func resolveToken(db *sql.DB, token string) (checkin.Resolution, error) {
+	return (checkin.SQLTokens{DB: db}).Resolve(context.Background(), 1, token)
 }
 
 func TestIssueReturnsTheSameTokenForTheCurrentKey(t *testing.T) {
@@ -95,7 +96,7 @@ func TestIssueReplacesTokensOfOtherVersions(t *testing.T) {
 		db := seededDB(t)
 		old := issueToken(t, db, testKey(in.from))
 		// Resolving needs no key, so the old token works until it is replaced.
-		if _, err := resolveToken(db, 1, old); err != nil {
+		if _, err := resolveToken(db, old); err != nil {
 			t.Fatalf("resolve before rotation: %v", err)
 		}
 		// The old key is not needed: the row is re-derived with the current key.
@@ -106,10 +107,10 @@ func TestIssueReplacesTokensOfOtherVersions(t *testing.T) {
 		if again := issueToken(t, db, testKey(in.to)); again != rotated {
 			t.Fatalf("token after rotation changed from %q to %q", rotated, again)
 		}
-		if _, err := resolveToken(db, 1, old); !errors.Is(err, checkin.ErrTokenNotFound) {
+		if _, err := resolveToken(db, old); !errors.Is(err, checkin.ErrTokenNotFound) {
 			t.Fatalf("resolve old token error = %v; want %v", err, checkin.ErrTokenNotFound)
 		}
-		if got, err := resolveToken(db, 1, rotated); err != nil || got.RegistrationID != 1 {
+		if got, err := resolveToken(db, rotated); err != nil || got.RegistrationID != 1 {
 			t.Fatalf("resolve new token = %#v, %v", got, err)
 		}
 	})
@@ -142,7 +143,7 @@ func TestIssueRejectsANewKeyUnderARecordedVersion(t *testing.T) {
 	if _, err := (checkin.SQLTokens{DB: db}).Issue(context.Background(), "user", 12, reused); !errors.Is(err, checkin.ErrKeyVersionReused) || !errors.Is(err, checkin.ErrKeysUnavailable) {
 		t.Fatalf("Issue() error = %v; want %v", err, checkin.ErrKeyVersionReused)
 	}
-	if got, err := resolveToken(db, 1, first); err != nil || got.RegistrationID != 1 {
+	if got, err := resolveToken(db, first); err != nil || got.RegistrationID != 1 {
 		t.Fatalf("resolve token after the rejected key = %#v, %v", got, err)
 	}
 }
@@ -168,7 +169,7 @@ func TestIssueConvergesOnTheRotationWinner(t *testing.T) {
 			t.Fatalf("tokens = %q, errors = %v; want one new token for every request", tokens, errs)
 		}
 	}
-	if got, err := resolveToken(db, 1, tokens[0]); err != nil || got.RegistrationID != 1 {
+	if got, err := resolveToken(db, tokens[0]); err != nil || got.RegistrationID != 1 {
 		t.Fatalf("resolve winner token = %#v, %v", got, err)
 	}
 }
@@ -181,7 +182,7 @@ func TestDeletingOldVersionRowsEndsTheirTokens(t *testing.T) {
 	if _, err := db.Exec(`DELETE FROM check_in_tokens WHERE key_version = 'k1'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := resolveToken(db, 1, old); !errors.Is(err, checkin.ErrTokenNotFound) {
+	if _, err := resolveToken(db, old); !errors.Is(err, checkin.ErrTokenNotFound) {
 		t.Fatalf("resolve deleted token error = %v; want %v", err, checkin.ErrTokenNotFound)
 	}
 	next := issueToken(t, db, testKey("k2"))
@@ -269,7 +270,7 @@ func TestIssueFailures(t *testing.T) {
 			t.Fatal(err)
 		}
 		token, err := (checkin.SQLTokens{DB: db}).Issue(context.Background(), "user", 12, in.key)
-		if got := issueErrorKind(err); got != want.err || token != "" {
+		if got := issueErrorKind(err); !errors.Is(got, want.err) || token != "" {
 			t.Fatalf("Issue() = %q, %v (%v); want no token and %v", token, err, got, want.err)
 		}
 	})
@@ -285,7 +286,7 @@ CREATE TRIGGER lose BEFORE UPDATE ON check_in_tokens BEGIN INSERT INTO rotation_
 		t.Fatal(err)
 	}
 	token, err := (checkin.SQLTokens{DB: db}).Issue(context.Background(), "user", 12, testKey("k2"))
-	if issueErrorKind(err) != errDatabase || token != "" {
+	if !errors.Is(issueErrorKind(err), errDatabase) || token != "" {
 		t.Fatalf("Issue() = %q, %v; want no token and an error", token, err)
 	}
 	var attempts int
@@ -301,7 +302,7 @@ func TestResolveRejectsATokenOfALaterEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := resolveToken(db, 1, token); !errors.Is(err, checkin.ErrTokenOtherEvent) {
+	if got, err := resolveToken(db, token); !errors.Is(err, checkin.ErrTokenOtherEvent) {
 		t.Fatalf("resolve event 2 token at event 1 = %#v, %v; want %v", got, err, checkin.ErrTokenOtherEvent)
 	}
 }
