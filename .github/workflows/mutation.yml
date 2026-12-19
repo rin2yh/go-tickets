@@ -92,9 +92,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # 生き残った変異の行を載せるため、Go のソースも読む（動かさない）。
+          # 生き残った変異の行と、受け入れた生き残りを分けるための一覧も読む（動かさない）。
           sparse-checkout: |
             /scripts/mutation-comment.sh
+            /.gomuaccepted
             /backend/**/*.go
           sparse-checkout-cone-mode: false
       - name: Download reports

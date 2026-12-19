@@ -6,7 +6,9 @@ set -eu
 # 使い方: scripts/mutation-comment.sh <PR の報告> [main の報告]
 #   PR の報告が無い・空のとき: GOMU_OUTCOME が failure なら失敗、そうでなければ「対象なし」を書く。
 #   main の報告（週次の全体の実行の結果）があれば、PR で流したファイルだけを比べて差を出す。
-#   生き残った変異の行のソースは、リポジトリの根（この script の 1 つ上）から読む。
+#   生き残った変異の行のソースと、受け入れた生き残りの一覧（.gomuaccepted）は、リポジトリの根（この script の 1 つ上）から読む。
+#   数えるのは backend/ の下の .go だけ。報告の路は gomu を流した checkout の絶対路なので、その根を外す。
+#   根は GITHUB_WORKSPACE（無ければリポジトリの根）。CI の artifact を手元で読めるよう、GitHub の runner の根（/home/runner/work/<repo>/<repo>）も外す。
 # 環境変数（どれも任意）:
 #   REPO_URL       https://github.com/<owner>/<repo>
 #   PR_NUMBER      PR の番号
@@ -16,11 +18,14 @@ set -eu
 #   RUN_URL        この実行のリンク
 #   GOMU_OUTCOME   gomu の step の outcome（success・failure など）
 #   MAX_SURVIVORS  生き残りを畳まずに見せる上限（既定 10）
+#   GITHUB_WORKSPACE  報告を作った checkout の根（GitHub Actions が入れる）
 # 決まりは .claude/rules/mutation-test.md の「PR のコメント」。
 
 report="${1:-}"
 base="${2:-}"
 root=$(cd "$(dirname "$0")/.." && pwd)
+workspace="${GITHUB_WORKSPACE:-$root}"
+accepted="$root/.gomuaccepted"
 marker='<!-- mutation-report -->'
 footer="---
 Reported by [gomu](https://github.com/sivchari/gomu)${RUN_URL:+ in [this run](${RUN_URL})}
@@ -44,16 +49,23 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# 報告の路は実行した場所の絶対路なので、backend/ からの路にそろえる。
-rel='def rel: sub("^.*?/backend/"; "backend/");'
+# 報告の路は実行した場所の絶対路なので、checkout の根からの路にそろえ、backend/ の下の .go だけを残す。
+rel='def rel: if startswith($ws + "/") then .[($ws | length) + 1:] else sub("^/home/runner/work/[^/]+/[^/]+/"; "") end;
+  def ours: map(.mutant.filePath |= rel | select(.mutant.filePath | test("^backend/.+\\.go$")));'
 
 # 生き残った変異のあるファイルのソースを、{路: [行]} にまとめる。
-jq -r "$rel"' .results[]? | select(.status == "SURVIVED") | .mutant.filePath | rel' "$report" | sort -u |
+jq -r --arg ws "$workspace" "$rel"' .results // [] | ours | .[] | select(.status == "SURVIVED") | .mutant.filePath' "$report" | sort -u |
   while IFS= read -r f; do
     if [ -f "$root/$f" ]; then
       jq -Rs --arg f "$f" '{($f): split("\n")}' "$root/$f"
     fi
   done | jq -s 'add // {}' > "$tmp/sources.json"
+
+if [ -f "$accepted" ]; then
+  cp "$accepted" "$tmp/accepted.txt"
+else
+  : > "$tmp/accepted.txt"
+fi
 
 if [ -n "$base" ]; then
   cp "$base" "$tmp/base.json"
@@ -63,6 +75,7 @@ fi
 
 jq -n -r \
   --arg footer "$footer" \
+  --arg ws "$workspace" \
   --arg repo_url "${REPO_URL:-}" \
   --arg pr "${PR_NUMBER:-}" \
   --arg head_sha "${HEAD_SHA:-}" \
@@ -73,6 +86,7 @@ jq -n -r \
   --slurpfile current "$report" \
   --slurpfile base_report "$tmp/base.json" \
   --slurpfile sources "$tmp/sources.json" \
+  --rawfile accepted_text "$tmp/accepted.txt" \
   "$rel"'
   def count($s): map(select(.status == $s)) | length;
   # score は gomu と同じく killed / (全体 - not viable)。timed out も殺せなかった側に数える。
@@ -121,10 +135,10 @@ jq -n -r \
   $current[0] as $cur_report
   | $base_report[0] as $base_raw
   | $sources[0] as $src
-  | ($cur_report.results // [] | map(.mutant.filePath |= rel)) as $cur
+  | ($cur_report.results // [] | ours) as $cur
   | ($cur | map(.mutant.filePath) | unique) as $files
   | (if $base_raw == null then null
-     else $base_raw.results // [] | map(.mutant.filePath |= rel)
+     else $base_raw.results // [] | ours
        | map(select(.mutant.filePath as $f | $files | index($f)))
      end) as $base
   | ($cur | stats) as $c
@@ -141,6 +155,22 @@ jq -n -r \
      | sort_by((if .new then 0 else 1 end), .mutant.filePath, .mutant.line, .mutant.column)) as $survivors
   | ($survivors | map(select(.new)) | length) as $new_count
   | (if $base == null then null else ($b.survived - ($c.survived - $new_count)) end) as $gone_count
+  # 受け入れた生き残り（.gomuaccepted）。1 行が「路 変異の種類 その行のソース」で、空白の並びは 1 つの空白とみなす。
+  | def norm: gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "");
+    def raw_line: ($src[.mutant.filePath] // [])[.mutant.line - 1] // "";
+    def akey: [.mutant.filePath, .mutant.type, (raw_line | norm)] | tojson;
+    ($accepted_text | split("\n") | to_entries
+     | map(.value |= norm | select(.value != "" and (.value | startswith("#") | not)))
+     | map(.key as $i | .value
+         | capture("^(?<path>\\S+) (?<type>\\S+) (?<line>.+)$")
+           // error(".gomuaccepted の \($i + 1) 行目が「路 変異の種類 その行のソース」の形でない: \(.)"))) as $entries
+  | ($entries | map({key: ([.path, .type, .line] | tojson), value: true}) | from_entries) as $accepted_keys
+  | ($survivors | map(select(akey as $k | $accepted_keys[$k] | not))) as $open
+  | ($survivors | map(select(akey as $k | $accepted_keys[$k]))) as $accepted
+  | ($survivors | map(akey)) as $survivor_keys
+  # PR で流したファイルの行なのに、どの生き残りにも当たらない一覧の行（行が変わったか、殺せるようになった）。
+  | ($entries | map(select(.path as $p | $files | index($p)))
+     | map(select(([.path, .type, .line] | tojson) as $k | $survivor_keys | index($k) | not))) as $stale
   | ($repo_url | if . == "" then "" else . end) as $r
   | (if $base_sha == "" then "main" else "main (\($base_sha | short))" end) as $main_label
   | (if $pr == "" then "PR" else "#\($pr)" end
@@ -153,10 +183,11 @@ jq -n -r \
      end) as $pr_head
   | (if $r == "" or $head_sha == "" then "" else "\($r)/blob/\($head_sha)" end) as $blob
   | (if $blob == "" then ".claude/rules/mutation-test.md" else "\($blob)/.claude/rules/mutation-test.md" end) as $rules
+  | (if $blob == "" then ".gomuaccepted" else "\($blob)/.gomuaccepted" end) as $accepted_url
   | def file_link: . as $f | link($f; if $blob == "" then "" else "\($blob)/\($f)" end);
     def line_link: "\(.mutant.filePath | split("/") | last):\(.mutant.line)" as $t
       | link($t; if $blob == "" then "" else "\($blob)/\(.mutant.filePath)#L\(.mutant.line)" end);
-    def source: ($src[.mutant.filePath] // [])[.mutant.line - 1] // "" | if . == "" then "" else code end;
+    def source: raw_line | if . == "" then "" else code end;
     def row: "| \(line_link)\(if .new then " 🆕" else "" end) | \(.mutant | change) | \(source) |";
     # 詳しい表（octocov の diff の枠）。
     [ ["Mutation Score", ($b.score | pct), ($c.score | pct), ($c.score | delta($b.score; "%")), ($c.score | mark($b.score; true))],
@@ -205,25 +236,59 @@ jq -n -r \
         "",
         (if ($survivors | length) == 0 then empty
          else
-           "### Surviving mutants (\($survivors | length)\(if $base == null then "" else ", 🆕 \($new_count), gone \($gone_count)" end))",
+           "### Surviving mutants (\($open | length)\(if $base == null then "" else ", 🆕 \($open | map(select(.new)) | length), gone \($gone_count)" end)\(if ($accepted | length) > 0 then ", accepted \($accepted | length)" else "" end))",
            "",
-           "コードをわざと書き換えてもテストが落ちなかった箇所。その振る舞いを確かめるテストが無いか弱い。書き換えで結果が変わる入力のテストを足す。振る舞いが変わらない変異（ログの文言など）なら、[決まり](\($rules)#生き残りの扱い)に従い[受け入れた生き残り](\($rules)#受け入れた生き残り)に理由とともに載せる。",
-           "",
-           "| 場所 | テストが落ちなかった書き換え | その行 |",
-           "|---|---|---|",
-           ($survivors[0:$max][] | row),
-           (if ($survivors | length) > $max then
-              "",
-              "<details>",
-              "",
-              "<summary>ほか \(($survivors | length) - $max) 件</summary>",
+           (if ($open | length) == 0 then
+              "受け入れていない生き残りは無い。"
+            else
+              "コードをわざと書き換えてもテストが落ちなかった箇所。その振る舞いを確かめるテストが無いか弱い。書き換えで結果が変わる入力のテストを足す。振る舞いが変わらない変異（ログの文言など）なら、[決まり](\($rules)#生き残りの扱い)に従い[受け入れた生き残り](\($accepted_url))に理由とともに載せる。",
               "",
               "| 場所 | テストが落ちなかった書き換え | その行 |",
               "|---|---|---|",
-              ($survivors[$max:][] | row),
+              ($open[0:$max][] | row),
+              (if ($open | length) > $max then
+                 "",
+                 "<details>",
+                 "",
+                 "<summary>ほか \(($open | length) - $max) 件</summary>",
+                 "",
+                 "| 場所 | テストが落ちなかった書き換え | その行 |",
+                 "|---|---|---|",
+                 ($open[$max:][] | row),
+                 "",
+                 "</details>"
+               else empty end)
+            end),
+           (if ($accepted | length) == 0 then empty
+            else
+              "",
+              "<details>",
+              "",
+              "<summary>受け入れた生き残り \($accepted | length) 件</summary>",
+              "",
+              "[受け入れた生き残り](\($accepted_url))に、振る舞いが変わらない変異として理由とともに載せたもの。",
+              "",
+              "| 場所 | テストが落ちなかった書き換え | その行 |",
+              "|---|---|---|",
+              ($accepted[] | row),
               "",
               "</details>"
-            else empty end),
+            end),
+           ""
+         end),
+        (if ($stale | length) == 0 then empty
+         else
+           "<details>",
+           "",
+           "<summary>受け入れた生き残りの一覧で当たらなかった行 \($stale | length) 件</summary>",
+           "",
+           "[受け入れた生き残り](\($accepted_url))の行のうち、PR で流したファイルのどの生き残りにも当たらなかったもの。行のソースが変わったなら一覧の行を直し、テストで殺せるようになったなら一覧から消す。",
+           "",
+           "| ファイル | 変異の種類 | その行 |",
+           "|---|---|---|",
+           ($stale[] | "| \(.path | file_link) | \(.type) | \(.line | code) |"),
+           "",
+           "</details>",
            ""
          end),
         (if $base == null then "main の基準（週次の全体の実行の結果）が取れないので、差は出さない。"
