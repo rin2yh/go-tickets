@@ -1,0 +1,254 @@
+# 受け入れた生き残り（同等変異）。決まりは .claude/rules/mutation-test.md の「受け入れた生き残り」。
+# 1 行が「路 変異の種類 その行のソース」。理由は当てる行の上に # で書く。
+
+# 同じソースの行が 1 つのファイルに何か所もあり、行ごとに理由が違うもの。どの行も次に挙げる理由（詳しくは下の同じ見出しの理由）のどれかで振る舞いが変わらない。
+# checkin/token.go の branch_condition:
+# - checkin の newToken・SQLTokens.Issue・currentToken: `rand.Read` の誤りの分岐（条件の置き換え・削除・`return err` → `return nil`・`""` の置き換え）
+# - checkin の currentToken: 行の読み込みの誤りの分岐（条件の置き換え・削除）
+# - checkin の SQLTokens.DeleteRetired・currentToken: RowsAffected の誤りの分岐（条件の置き換え・削除）
+backend/internal/checkin/token.go branch_condition if err != nil {
+# checkin/token.go の empty_block:
+# - checkin の newToken・SQLTokens.Issue・currentToken: `rand.Read` の誤りの分岐（条件の置き換え・削除・`return err` → `return nil`・`""` の置き換え）
+# - checkin の currentToken: 行の読み込みの誤りの分岐（条件の置き換え・削除）
+# - checkin の SQLTokens.DeleteRetired・currentToken: RowsAffected の誤りの分岐（条件の置き換え・削除）
+backend/internal/checkin/token.go empty_block if err != nil {
+# ticket/query.go の branch_condition:
+# - ticket の SQLQuery.AdminRegistrations: 定員・件数・絞り込みの件数の読み取りのエラーの判定を false・ブロックを空に
+# - ticket の SQLQuery.AdminRegistrations: 一覧の読み取りのエラーの判定を false・ブロックを空・エラーを nil に
+backend/internal/ticket/query.go branch_condition if err != nil {
+# ticket/query.go の empty_block:
+# - ticket の SQLQuery.AdminRegistrations: 定員・件数・絞り込みの件数の読み取りのエラーの判定を false・ブロックを空に
+# - ticket の SQLQuery.AdminRegistrations: 一覧の読み取りのエラーの判定を false・ブロックを空・エラーを nil に
+backend/internal/ticket/query.go empty_block if err != nil {
+
+# auth の New・Authenticated・isPublicRead: 文字列の空の判定 `== ""` を `<= ""` に、`!= ""` を `> ""` に（conditional_binary）。文字列は `""` 以下なら `""` だけ、`""` でなければ `""` より大きいので、判定が変わらない
+backend/internal/auth/auth.go conditional_binary if httpx.UserID(r) == "" {
+backend/internal/auth/auth.go conditional_binary if party = strings.TrimSpace(party); party != "" {
+backend/internal/auth/auth.go conditional_binary if clerkAPIURL != "" {
+backend/internal/auth/auth.go conditional_binary return segment != "" && !strings.Contains(segment, "/")
+
+# auth の New: 起動時のエラーの文言を `""` に（string_literal、秘密鍵・authorized party・HTTP client）。利用者に返さない起動の設定の誤り。テストはエラーの有無で確かめる
+backend/internal/auth/auth.go string_literal return nil, errors.New("clerk secret key is required")
+backend/internal/auth/auth.go string_literal return nil, errors.New("at least one Clerk authorized party is required")
+backend/internal/auth/auth.go string_literal return nil, errors.New("clerk JWKS HTTP client is required")
+
+# auth の New: Clerk に渡す authorized party の一覧への追加を削除（assignment_removal）。Clerk の照合が空になっても、Wrap が hasAuthorizedParty で同じ照合をするので 401 のまま（重ねた検査）
+backend/internal/auth/auth.go assignment_removal partyList = append(partyList, party)
+
+# auth の New: authorized party の件数の判定 `== 0` を `<= 0` に（conditional_binary）。len は負にならないので、判定が変わらない
+backend/internal/auth/auth.go conditional_binary if len(parties) == 0 {
+
+# auth の isPublicRead: `/api/events/` の前置きの判定を false・前置きを `""`・ブロックを空に。路は必ず `/` で始まり、前置きを外さない segment には `/` が残るので、続く `!strings.Contains(segment, "/")` で false になる（重ねた検査）
+backend/internal/auth/auth.go branch_condition if !strings.HasPrefix(r.URL.Path, "/api/events/") {
+backend/internal/auth/auth.go empty_block if !strings.HasPrefix(r.URL.Path, "/api/events/") {
+backend/internal/auth/auth.go string_literal if !strings.HasPrefix(r.URL.Path, "/api/events/") {
+
+# checkin の ParseKey・validVersion・Handler.Attendees・Handler.CheckIn: 空文字との比較 `== ""` → `<= ""`、`!= ""` → `> ""`（conditional_binary）。文字列で `< ""` は成り立たないので同じ結果
+backend/internal/checkin/key.go conditional_binary if raw == "" {
+backend/internal/checkin/key.go conditional_binary if version == "" || len(version) > 32 {
+backend/internal/checkin/http.go conditional_binary if raw := r.URL.Query().Get("page"); raw != "" {
+backend/internal/checkin/http.go conditional_binary if method == "" {
+
+# checkin の全体: `fmt.Errorf` の書式（`"…: %w"`）を `""` に（string_literal）。包む文は記録のためだけで、呼び手は番兵の誤りか否かで分ける。番兵でない誤りはどれもハンドラで database_error になる。`QR check-in tokens unavailable` の記録の文も同じ。token.go の currentToken・newToken には、誤りを包む行で返す値の `""` を `"mutated"` にする変異も同じ行・同じ種類で混じり、ここで当たる。それらは下の rand.Read・RowsAffected・行の読み込みの理由で振る舞いが変わらない
+backend/internal/checkin/cleanup.go string_literal return Cleanup{}, fmt.Errorf("retired check-in tokens: activation: %w", err)
+backend/internal/checkin/cleanup.go string_literal return Cleanup{}, fmt.Errorf("retired check-in tokens: upcoming events: %w", err)
+backend/internal/checkin/cleanup.go string_literal return Cleanup{}, fmt.Errorf("retired check-in tokens: delete: %w", err)
+backend/internal/checkin/command.go string_literal return CheckIn{}, fmt.Errorf("check in: %w", err)
+backend/internal/checkin/command.go string_literal return CheckIn{}, fmt.Errorf("check in lookup: %w", err)
+backend/internal/checkin/command.go string_literal return fmt.Errorf("undo check-in lookup: %w", err)
+backend/internal/checkin/command.go string_literal return fmt.Errorf("undo check-in: %w", err)
+backend/internal/checkin/query.go string_literal return result, fmt.Errorf("check-in counts: %w", err)
+backend/internal/checkin/query.go string_literal return result, fmt.Errorf("check-in total: %w", err)
+backend/internal/checkin/query.go string_literal return result, fmt.Errorf("check-in attendees: %w", err)
+backend/internal/checkin/query.go string_literal return result, fmt.Errorf("check-in attendees scan: %w", err)
+backend/internal/checkin/token.go string_literal return "", fmt.Errorf("check-in token registration: %w", err)
+backend/internal/checkin/token.go string_literal return "", fmt.Errorf("check-in token insert: %w", err)
+backend/internal/checkin/token.go string_literal return "", fmt.Errorf("check-in token of registration %d did not settle after %d attempts", registrationID, maxRotationAttempts)
+backend/internal/checkin/token.go string_literal return "", false, fmt.Errorf("check-in token lookup: %w", err)
+backend/internal/checkin/token.go string_literal return "", false, fmt.Errorf("check-in token salt of registration %d: %w", registrationID, err)
+backend/internal/checkin/token.go string_literal return "", false, fmt.Errorf("check-in token rotate: %w", err)
+backend/internal/checkin/token.go string_literal return fmt.Errorf("check-in key version record: %w", err)
+backend/internal/checkin/token.go string_literal return fmt.Errorf("check-in key version lookup: %w", err)
+backend/internal/checkin/token.go string_literal return "", "", fmt.Errorf("check-in token salt: %w", err)
+backend/internal/checkin/token.go string_literal return Resolution{}, fmt.Errorf("check-in token resolve: %w", err)
+backend/internal/checkin/token_http.go string_literal log.Printf("QR check-in tokens unavailable: version %q is already recorded with a different key; register the new key under a new version name", h.key.Version)
+
+# checkin の newToken・SQLTokens.Issue・currentToken: `rand.Read` の誤りの分岐（条件の置き換え・削除・`return err` → `return nil`・`""` の置き換え）。crypto/rand の Read は失敗しないので到達しない。Issue と currentToken は newToken の誤りをそのまま返す
+backend/internal/checkin/token.go branch_condition if _, err := rand.Read(salt); err != nil {
+backend/internal/checkin/token.go empty_block if _, err := rand.Read(salt); err != nil {
+backend/internal/checkin/token.go error_nilify return "", err
+backend/internal/checkin/token.go string_literal return "", err
+backend/internal/checkin/token.go error_nilify return "", false, err
+backend/internal/checkin/token.go string_literal return "", false, err
+
+# checkin の currentToken: 誤りを返す所の `return …, false, err` の `false` → `true`（return_bool_literal）。呼び手は誤りがあれば settled を見ずに返すので同じ結果
+backend/internal/checkin/token.go return_bool_literal return "", false, ErrNotFound
+backend/internal/checkin/token.go return_bool_literal return "", false, fmt.Errorf("check-in token lookup: %w", err)
+backend/internal/checkin/token.go return_bool_literal return "", false, fmt.Errorf("check-in token salt of registration %d: %w", registrationID, err)
+backend/internal/checkin/token.go return_bool_literal return "", false, err
+backend/internal/checkin/token.go return_bool_literal return "", false, fmt.Errorf("check-in token rotate: %w", err)
+
+# checkin の currentToken: 置き換えた行数の `changed != 1` → `<`・`<=`・`!= 2`、置き換えに負けたときの `""` の置き換え、置き換えたときの `true` → `false`。どれも置き換えのあとの読み直しに回るだけで、読み直すと同じトークンを返す。行数は主キーなので 0 か 1
+backend/internal/checkin/token.go boundary_value if changed != 1 {
+backend/internal/checkin/token.go conditional_binary if changed != 1 {
+backend/internal/checkin/token.go string_literal return "", false, nil
+backend/internal/checkin/token.go return_bool_literal return token, true, nil
+
+# checkin の SQLTokens.Issue: 申し込みが無い（sql.ErrNoRows）・有効でない（!active）の分岐の削除（switch_case_body_removal）。トークンの書き込みと読み込みが同じ条件（利用者・status = 'active'）で絞るので、行が無く ErrNotFound になる（重ねた検査）
+backend/internal/checkin/token.go switch_case_body_removal case errors.Is(err, sql.ErrNoRows):
+backend/internal/checkin/token.go switch_case_body_removal case !active:
+
+# checkin の recordKey: 版の記録の書き込みの誤りの分岐（条件の置き換え・削除）。書き込みに失敗すると、続く読み込みが行を見つけられず誤りになる（重ねた検査）
+backend/internal/checkin/token.go branch_condition if _, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO check_in_key_versions(version, fingerprint) VALUES (?, ?)`, key.Version, key.fingerprint()); err != nil {
+backend/internal/checkin/token.go empty_block if _, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO check_in_key_versions(version, fingerprint) VALUES (?, ?)`, key.Version, key.fingerprint()); err != nil {
+
+# checkin の SQLTokens.Resolve: トークンの形が違うときの `if !ok` の中を空に。形の違うトークンのハッシュは保存したどのハッシュにも当たらず、同じく ErrTokenNotFound になる（重ねた検査）
+backend/internal/checkin/token.go empty_block if !ok {
+
+# checkin の SQLQuery.Attendees: 件数・総数の問い合わせの誤りの分岐（条件の置き換え・削除）。同じ表を読むので、1 つ目の問い合わせだけを失敗させられない。分岐を外しても、続く問い合わせが同じく失敗する（重ねた検査）
+backend/internal/checkin/query.go branch_condition if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(c.registration_id) FROM registrations r JOIN ticket_types t ON t.id = r.ticket_type_id LEFT JOIN check_ins c ON c.registration_id = r.id WHERE t.event_id = ? AND r.status = 'active'`, eventID).Scan(&result.Active, &result.CheckedIn); err != nil {
+backend/internal/checkin/query.go empty_block if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(c.registration_id) FROM registrations r JOIN ticket_types t ON t.id = r.ticket_type_id LEFT JOIN check_ins c ON c.registration_id = r.id WHERE t.event_id = ? AND r.status = 'active'`, eventID).Scan(&result.Active, &result.CheckedIn); err != nil {
+backend/internal/checkin/query.go branch_condition if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*)`+from, args...).Scan(&result.Total); err != nil {
+backend/internal/checkin/query.go empty_block if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*)`+from, args...).Scan(&result.Total); err != nil {
+
+# checkin の SQLQuery.Attendees: rows.Close の defer の削除、行の Scan の誤りの分岐。Close を外しても結果は変わらない。読む列は NOT NULL か COALESCE・NULL を許す型で、Scan は失敗しない
+backend/internal/checkin/query.go assignment_removal defer func() { _ = rows.Close() }()
+backend/internal/checkin/query.go empty_block defer func() { _ = rows.Close() }()
+backend/internal/checkin/query.go statement_removal defer func() { _ = rows.Close() }()
+backend/internal/checkin/query.go branch_condition if err := rows.Scan(&item.RegistrationID, &item.Name, &item.TicketTypeID, &item.TicketName, &item.CheckedInAt); err != nil {
+backend/internal/checkin/query.go empty_block if err := rows.Scan(&item.RegistrationID, &item.Name, &item.TicketTypeID, &item.TicketName, &item.CheckedInAt); err != nil {
+
+# checkin の SQLTokens.DeleteRetired・currentToken: RowsAffected の誤りの分岐（条件の置き換え・削除）。SQLite の RowsAffected は失敗しないので到達しない
+backend/internal/checkin/cleanup.go branch_condition if err != nil {
+backend/internal/checkin/cleanup.go empty_block if err != nil {
+
+# checkin の pathID・pathIDs: 失敗のときに返す ID の `0` → `1`（boundary_value）。失敗のときは呼び手が ID を使わずに返す
+backend/internal/checkin/http.go boundary_value return 0, 0, false
+backend/internal/checkin/http.go boundary_value return 0, false
+
+# checkin の Handler.CheckIn・TokenHandler.Resolve: 入力の `json:"method"`・`json:"token"` タグの削除（string_literal）。タグが無くても大文字小文字を区別せずフィールド名で一致するので、同じ入力を受ける
+backend/internal/checkin/http.go string_literal Method string `json:"method"`
+backend/internal/checkin/token_http.go string_literal Token string `json:"token"`
+
+# profile の Store.Name: `len(user.PublicMetadata) > 0` の `>` → `!=`（conditional_binary）。長さは負にならないので同じ結果
+backend/internal/profile/store.go conditional_binary if len(user.PublicMetadata) > 0 {
+
+# profile の Store.Name・Handler.Save: `name == ""` → `name <= ""`（conditional_binary）。文字列で `< ""` は成り立たないので同じ結果
+backend/internal/profile/store.go conditional_binary if name == "" {
+backend/internal/profile/http.go conditional_binary if name == "" || len([]rune(name)) > 100 {
+
+# profile の Store.writeMetadata: `json.Marshal(map[string]string…)` の `err != nil` の分岐（条件の置き換え・削除・`return err` → `return nil`）。文字列の map の Marshal は失敗しないので到達しない
+backend/internal/profile/store.go branch_condition if err != nil {
+backend/internal/profile/store.go empty_block if err != nil {
+backend/internal/profile/store.go error_nilify return err
+
+# profile の Handler.Save: 入力の `json:"name"` タグの削除（string_literal）。タグが無くても大文字小文字を区別せずフィールド名で一致するので、同じ入力を受ける
+backend/internal/profile/http.go string_literal Name string `json:"name"`
+
+# event の SQLCommand.CreateEvent・UpdateEvent: 公開状態の空の判定 `== ""` を `<= ""` に（conditional_binary）。文字列は `""` 以下なら `""` だけなので、判定が変わらない
+backend/internal/event/command.go conditional_binary if input.PublicationStatus == "" {
+
+# event の SQLCommand.UpdateEvent・DeleteEvent: RowsAffected のエラーの判定を false・ブロックを空・エラーを nil に。SQLite の driver は RowsAffected でエラーを返さない
+backend/internal/event/command.go branch_condition if err != nil {
+backend/internal/event/command.go empty_block if err != nil {
+backend/internal/event/command.go error_nilify return err
+
+# event の SQLCommand.UpdateEvent・DeleteEvent: 更新・削除した行数の判定 `== 0` を `<= 0` に（conditional_binary）。行数は負にならないので、判定が変わらない
+backend/internal/event/command.go conditional_binary if n == 0 {
+
+# event の SQLCommand・SQLQuery の各関数: `fmt.Errorf` の前置きの文言を `""` に（string_literal）。利用者に返さないエラーの文言。テストはエラーの有無と種類で確かめる
+backend/internal/event/command.go string_literal return 0, fmt.Errorf("create event: %w", err)
+backend/internal/event/command.go string_literal return fmt.Errorf("update event: %w", err)
+backend/internal/event/command.go string_literal return fmt.Errorf("delete event: %w", err)
+backend/internal/event/query.go string_literal return Event{}, fmt.Errorf("event query: %w", err)
+backend/internal/event/query.go string_literal return nil, fmt.Errorf("events query: %w", err)
+backend/internal/event/query.go string_literal return nil, fmt.Errorf("events scan: %w", err)
+backend/internal/event/query.go string_literal return nil, fmt.Errorf("events rows: %w", err)
+
+# event の ErrNotFound: エラーの文言 `"event_not_found"` を `""` に（string_literal）。利用者には返さない。ハンドラは errors.Is で見て "not_found" を返す
+backend/internal/event/db.go string_literal ErrNotFound = errors.New("event_not_found")
+
+# event の Handler.CreateEvent・UpdateEvent・eventBody.input・validatePublished: エラーコードや名前・公開状態・説明の空の判定 `!= ""` を `> ""` に、`== ""` を `<= ""` に（conditional_binary）。文字列は `""` でなければ `""` より大きく、`""` 以下なら `""` だけなので、判定が変わらない
+backend/internal/event/http.go conditional_binary if code != "" {
+backend/internal/event/http.go conditional_binary if code == "" {
+backend/internal/event/http.go conditional_binary if code := validatePublished(input); code != "" {
+backend/internal/event/http.go conditional_binary if name == "" || utf8.RuneCountInString(name) > 200 {
+backend/internal/event/http.go conditional_binary if code := b.textLengthError(); code != "" {
+backend/internal/event/http.go conditional_binary if status == "" {
+backend/internal/event/http.go conditional_binary if strings.TrimSpace(input.Description) == "" {
+
+# event の Handler.CreateEvent・UpdateEvent: 公開状態の判定 `== StatusPublished` を `>= StatusPublished` に（conditional_binary）。eventBody.input が公開状態を "draft" と "published" に限り、"draft" は "published" より小さいので、判定が変わらない
+backend/internal/event/http.go conditional_binary if input.PublicationStatus == StatusPublished {
+
+# event の eventBody: name・description の JSON タグを `""` に（string_literal）。encoding/json はキーを大文字小文字を区別せずに照らすので、フィールド名 Name・Description でも同じキーを読む
+backend/internal/event/http.go string_literal Name string `json:"name"`
+backend/internal/event/http.go string_literal Description string `json:"description"`
+
+# event・ticket の validTimestamp: 接尾辞 `"Z"` を `""` に（string_literal）。time.Parse が UTC（time.UTC）を返すのは接尾辞が Z のときだけなので、先の UTC の判定で同じ結果になる（重ねた検査）
+backend/internal/event/http.go string_literal return err == nil && parsed.Location() == time.UTC && strings.HasSuffix(*value, "Z")
+backend/internal/ticket/http.go string_literal return err == nil && parsed.Location() == time.UTC && strings.HasSuffix(*value, "Z")
+
+# event・ticket の eventID・pathID: 失敗のときに返す id `0` を `1` に（boundary_value）。呼び元は ok が false なら id を使わない
+backend/internal/event/http.go boundary_value return 0, false
+backend/internal/ticket/http.go boundary_value return 0, false
+
+# event の SQLQuery.one・read: 件数の判定 `== 0` を `<= 0` に（conditional_binary）。len は負にならないので、判定が変わらない。read の、前の行と同じイベントかの判定 `!=` を `<` にする変異は、行が ORDER BY e.id で id の昇順に来るので同じ
+backend/internal/event/query.go conditional_binary if len(items) == 0 {
+backend/internal/event/query.go conditional_binary if len(items) == 0 || items[len(items)-1].ID != row.id {
+
+# event の SQLQuery.read: `ORDER BY e.id, t.id` を外す（assignment_removal・string_literal）。SQL は ORDER BY 無しでは順を保証しないので要る。テストの SQLite では同じ順に出るので殺せない
+backend/internal/event/query.go assignment_removal query += ` ORDER BY e.id, t.id`
+backend/internal/event/query.go string_literal query += ` ORDER BY e.id, t.id`
+
+# event の SQLQuery.read: rows.Close の defer を外す。読み終えた rows は Next が閉じるので、結果が変わらない
+backend/internal/event/query.go assignment_removal defer func() { _ = rows.Close() }()
+backend/internal/event/query.go empty_block defer func() { _ = rows.Close() }()
+backend/internal/event/query.go statement_removal defer func() { _ = rows.Close() }()
+
+# event の SQLQuery.read: Scan・rows.Err のエラーの判定を false・ブロックを空に。列の型がスキーマで決まっており、テストの SQLite では読み取りの途中で失敗しない
+backend/internal/event/query.go branch_condition if err := rows.Scan(&row.id, &row.name, &row.description, &row.startsAt, &row.endsAt, &row.venueName, &row.venueAddress, &row.publicationStatus, &row.ticketID, &row.ticketName, &row.capacity, &row.reserved, &row.registrationStart, &row.registrationEnd, &row.registrationCount); err != nil {
+backend/internal/event/query.go empty_block if err := rows.Scan(&row.id, &row.name, &row.description, &row.startsAt, &row.endsAt, &row.venueName, &row.venueAddress, &row.publicationStatus, &row.ticketID, &row.ticketName, &row.capacity, &row.reserved, &row.registrationStart, &row.registrationEnd, &row.registrationCount); err != nil {
+backend/internal/event/query.go branch_condition if err := rows.Err(); err != nil {
+backend/internal/event/query.go empty_block if err := rows.Err(); err != nil {
+
+# ticket の SQLCommand.Cancel: `fmt.Errorf` の前置きの文言を `""` に（string_literal）。届かない RowsAffected の誤りの文言。利用者には返さない。dbError を通る誤りと Status・Registrations の読み取りの誤りの前置きは、閉じた DB のテストで文言まで確かめる
+backend/internal/ticket/command.go string_literal return fmt.Errorf("cancel rows affected: %w", err)
+
+# ticket の SQLCommand.UpdateTicketType・DeleteTicketType・Cancel: RowsAffected のエラーの判定を false・ブロックを空・エラーを nil に。SQLite の driver は RowsAffected でエラーを返さない
+backend/internal/ticket/command.go branch_condition if err != nil {
+backend/internal/ticket/command.go empty_block if err != nil {
+backend/internal/ticket/command.go error_nilify return err
+
+# ticket の SQLCommand.UpdateTicketType・DeleteTicketType・Cancel: 更新・削除した行数の判定 `== 0` を `<= 0` に（conditional_binary）。行数は負にならないので、判定が変わらない
+backend/internal/ticket/command.go conditional_binary if n == 0 {
+
+# ticket の SQLQuery.AdminRegistrations: 一覧の読み取りのエラーの判定を false・ブロックを空・エラーを nil に。同じ条件の絞り込みの件数の読み取りが先に通っているので、テストの SQLite では失敗しない
+backend/internal/ticket/query.go error_nilify return result, err
+
+# ticket の SQLQuery.AdminRegistrations: 件数の scan の `db:"total"`・`db:"active"`・`db:"cancelled"` タグを `""` に（string_literal）。scan.StructMapper はタグが無いとフィールド名を snake_case にした列名で照らすので、同じ列を読む
+backend/internal/ticket/query.go string_literal Total int64 `db:"total"`
+backend/internal/ticket/query.go string_literal Active int64 `db:"active"`
+backend/internal/ticket/query.go string_literal Cancelled int64 `db:"cancelled"`
+
+# ticket の SQLQuery.AdminRegistrations: `COUNT(*)` の `*` を `""` に（string_literal）。SQLite は引数の無い `COUNT()` を `COUNT(*)` と同じに扱う
+backend/internal/ticket/query.go string_literal sqlite.F("COUNT", sqlite.Raw("*"))().As("total"),
+backend/internal/ticket/query.go string_literal sm.Columns(sqlite.F("COUNT", sqlite.Raw("*"))),
+
+# ticket の SQLQuery.AdminRegistrations: 券種の絞り込みの空の判定 `!= ""` を `> ""` に（conditional_binary）。文字列は `""` でなければ `""` より大きいので、判定が変わらない
+backend/internal/ticket/query.go conditional_binary if ticketID != "" && ticketID != "all" {
+
+# ticket の SQLQuery.AdminRegistrations: 並びの 2 つ目の鍵 r.id の列名を `""` に（string_literal）。申込日時が同じ行だけに効く。SQLite は同じ日時の行を読んだ順（主キーの順）のまま返すので、テストの SQLite では殺せない。SQL は順を保証しないので要る
+backend/internal/ticket/query.go string_literal sm.OrderBy(sqlite.Quote("r", "id")).Asc(),
+
+# ticket の Handler.Register・AdminRegistrations・CreateTicketType・UpdateTicketType・validName: 文字列の空の判定 `== ""`・`!= ""` を `<= ""`・`> ""` に（conditional_binary）。文字列で `< ""` は成り立たないので、判定が変わらない
+backend/internal/ticket/http.go conditional_binary if name == "" {
+backend/internal/ticket/http.go conditional_binary if raw := r.URL.Query().Get("page"); raw != "" {
+backend/internal/ticket/http.go conditional_binary if code := ticketTypeInputError(name, input.Capacity, input.RegistrationStartsAt, input.RegistrationEndsAt); code != "" {
+backend/internal/ticket/http.go conditional_binary func validName(name string) bool { return name != "" && utf8.RuneCountInString(name) <= 200 }
+
+# ticket の Handler.CreateTicketType・UpdateTicketType: 入力の `json:"name"`・`json:"capacity"` タグを `""` に（string_literal）。encoding/json はキーを大文字小文字を区別せずに照らすので、フィールド名 Name・Capacity でも同じキーを読む
+backend/internal/ticket/http.go string_literal Name string `json:"name"`
+backend/internal/ticket/http.go string_literal Capacity int64 `json:"capacity"`
+
+# ticket の invalidRange: 開始・終了の解析の失敗の判定の `||` を `&&` に（logical_binary）。validTimestamp が先に RFC3339 の書式を確かめるので解析は失敗せず、判定が変わらない
+backend/internal/ticket/http.go logical_binary return startErr != nil || endErr != nil || !startTime.Before(endTime)
