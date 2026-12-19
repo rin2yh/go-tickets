@@ -6,6 +6,12 @@ import (
 	"errors"
 )
 
+// 公開状態。events.publication_status の値。
+const (
+	StatusDraft     = "draft"
+	StatusPublished = "published"
+)
+
 var (
 	ErrNotFound         = errors.New("event_not_found")
 	ErrPublished        = errors.New("event_published")
