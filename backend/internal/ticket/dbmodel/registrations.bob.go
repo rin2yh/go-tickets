@@ -7,9 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"strings"
 
-	"github.com/aarondl/opt/null"
 	"github.com/aarondl/opt/omit"
 	"github.com/stephenafamo/bob"
 	"github.com/stephenafamo/bob/dialect/sqlite"
@@ -46,9 +44,7 @@ type RegistrationsQuery = *sqlite.ViewQuery[*Registration, RegistrationSlice]
 
 // registrationR is where relationships are stored.
 type registrationR struct {
-	CheckInToken *CheckInToken // fk_check_in_tokens_0
-	CheckIn      *CheckIn      // fk_check_ins_0
-	TicketType   *TicketType   // fk_registrations_0
+	TicketType *TicketType // fk_registrations_0
 	// Loaded reports whether each relationship has been loaded.
 	// A relationship's bool is set by Load*, Preload, ThenLoad, factory builds,
 	// and to-one Attach/Insert operations. To-many Attach/Insert operations leave it unchanged.
@@ -57,9 +53,7 @@ type registrationR struct {
 
 // registrationRLoaded tracks which relationships on Registration have been loaded.
 type registrationRLoaded struct {
-	CheckInToken bool // fk_check_in_tokens_0
-	CheckIn      bool // fk_check_ins_0
-	TicketType   bool // fk_registrations_0
+	TicketType bool // fk_registrations_0
 }
 
 func buildRegistrationColumns(tableName string) registrationColumns {
@@ -612,44 +606,6 @@ func (o RegistrationSlice) ReloadAll(ctx context.Context, exec bob.Executor) err
 	return nil
 }
 
-// CheckInToken starts a query for related objects on check_in_tokens
-func (o *Registration) CheckInToken(mods ...bob.Mod[*dialect.SelectQuery]) CheckInTokensQuery {
-	return CheckInTokens.Query(append(mods,
-		sm.Where(CheckInTokens.Columns.RegistrationID.EQ(sqlite.Arg(o.ID))),
-	)...)
-}
-
-func (os RegistrationSlice) CheckInToken(mods ...bob.Mod[*dialect.SelectQuery]) CheckInTokensQuery {
-	PKArgSlice := make([]bob.Expression, len(os))
-	for i, o := range os {
-		PKArgSlice[i] = sqlite.ArgGroup(o.ID)
-	}
-	PKArgExpr := sqlite.Group(PKArgSlice...)
-
-	return CheckInTokens.Query(append(mods,
-		sm.Where(sqlite.Group(CheckInTokens.Columns.RegistrationID).OP("IN", PKArgExpr)),
-	)...)
-}
-
-// CheckIn starts a query for related objects on check_ins
-func (o *Registration) CheckIn(mods ...bob.Mod[*dialect.SelectQuery]) CheckInsQuery {
-	return CheckIns.Query(append(mods,
-		sm.Where(CheckIns.Columns.RegistrationID.EQ(sqlite.Arg(o.ID))),
-	)...)
-}
-
-func (os RegistrationSlice) CheckIn(mods ...bob.Mod[*dialect.SelectQuery]) CheckInsQuery {
-	PKArgSlice := make([]bob.Expression, len(os))
-	for i, o := range os {
-		PKArgSlice[i] = sqlite.ArgGroup(o.ID)
-	}
-	PKArgExpr := sqlite.Group(PKArgSlice...)
-
-	return CheckIns.Query(append(mods,
-		sm.Where(sqlite.Group(CheckIns.Columns.RegistrationID).OP("IN", PKArgExpr)),
-	)...)
-}
-
 // TicketType starts a query for related objects on ticket_types
 func (o *Registration) TicketType(mods ...bob.Mod[*dialect.SelectQuery]) TicketTypesQuery {
 	return TicketTypes.Query(append(mods,
@@ -667,122 +623,6 @@ func (os RegistrationSlice) TicketType(mods ...bob.Mod[*dialect.SelectQuery]) Ti
 	return TicketTypes.Query(append(mods,
 		sm.Where(sqlite.Group(TicketTypes.Columns.ID).OP("IN", PKArgExpr)),
 	)...)
-}
-
-func insertRegistrationCheckInToken0(ctx context.Context, exec bob.Executor, checkInToken1 *CheckInTokenSetter, registration0 *Registration) (*CheckInToken, error) {
-	checkInToken1.RegistrationID = omit.From(registration0.ID)
-
-	ret, err := CheckInTokens.Insert(checkInToken1).One(ctx, exec)
-	if err != nil {
-		return ret, fmt.Errorf("insertRegistrationCheckInToken0: %w", err)
-	}
-
-	return ret, nil
-}
-
-func attachRegistrationCheckInToken0(ctx context.Context, exec bob.Executor, count int, checkInToken1 *CheckInToken, registration0 *Registration) (*CheckInToken, error) {
-	setter := &CheckInTokenSetter{
-		RegistrationID: omit.From(registration0.ID),
-	}
-
-	err := checkInToken1.Update(ctx, exec, setter)
-	if err != nil {
-		return nil, fmt.Errorf("attachRegistrationCheckInToken0: %w", err)
-	}
-
-	return checkInToken1, nil
-}
-
-func (registration0 *Registration) InsertCheckInToken(ctx context.Context, exec bob.Executor, related *CheckInTokenSetter) error {
-	var err error
-
-	checkInToken1, err := insertRegistrationCheckInToken0(ctx, exec, related, registration0)
-	if err != nil {
-		return err
-	}
-
-	registration0.R.CheckInToken = checkInToken1
-	registration0.R.Loaded.CheckInToken = true
-
-	checkInToken1.R.Registration = registration0
-	checkInToken1.R.Loaded.Registration = true
-
-	return nil
-}
-
-func (registration0 *Registration) AttachCheckInToken(ctx context.Context, exec bob.Executor, checkInToken1 *CheckInToken) error {
-	var err error
-
-	_, err = attachRegistrationCheckInToken0(ctx, exec, 1, checkInToken1, registration0)
-	if err != nil {
-		return err
-	}
-
-	registration0.R.CheckInToken = checkInToken1
-	registration0.R.Loaded.CheckInToken = true
-
-	checkInToken1.R.Registration = registration0
-	checkInToken1.R.Loaded.Registration = true
-
-	return nil
-}
-
-func insertRegistrationCheckIn0(ctx context.Context, exec bob.Executor, checkIn1 *CheckInSetter, registration0 *Registration) (*CheckIn, error) {
-	checkIn1.RegistrationID = omit.From(registration0.ID)
-
-	ret, err := CheckIns.Insert(checkIn1).One(ctx, exec)
-	if err != nil {
-		return ret, fmt.Errorf("insertRegistrationCheckIn0: %w", err)
-	}
-
-	return ret, nil
-}
-
-func attachRegistrationCheckIn0(ctx context.Context, exec bob.Executor, count int, checkIn1 *CheckIn, registration0 *Registration) (*CheckIn, error) {
-	setter := &CheckInSetter{
-		RegistrationID: omit.From(registration0.ID),
-	}
-
-	err := checkIn1.Update(ctx, exec, setter)
-	if err != nil {
-		return nil, fmt.Errorf("attachRegistrationCheckIn0: %w", err)
-	}
-
-	return checkIn1, nil
-}
-
-func (registration0 *Registration) InsertCheckIn(ctx context.Context, exec bob.Executor, related *CheckInSetter) error {
-	var err error
-
-	checkIn1, err := insertRegistrationCheckIn0(ctx, exec, related, registration0)
-	if err != nil {
-		return err
-	}
-
-	registration0.R.CheckIn = checkIn1
-	registration0.R.Loaded.CheckIn = true
-
-	checkIn1.R.Registration = registration0
-	checkIn1.R.Loaded.Registration = true
-
-	return nil
-}
-
-func (registration0 *Registration) AttachCheckIn(ctx context.Context, exec bob.Executor, checkIn1 *CheckIn) error {
-	var err error
-
-	_, err = attachRegistrationCheckIn0(ctx, exec, 1, checkIn1, registration0)
-	if err != nil {
-		return err
-	}
-
-	registration0.R.CheckIn = checkIn1
-	registration0.R.Loaded.CheckIn = true
-
-	checkIn1.R.Registration = registration0
-	checkIn1.R.Loaded.Registration = true
-
-	return nil
 }
 
 func attachRegistrationTicketType0(ctx context.Context, exec bob.Executor, count int, registration0 *Registration, ticketType1 *TicketType) (*Registration, error) {
@@ -870,34 +710,6 @@ type registrationWhereR[Q sqlite.Filterable] struct {
 	cols registrationColumns
 }
 
-// HasCheckInToken filters parents that have a matching CheckInToken using a
-// correlated EXISTS subquery (semi-join). Unlike an INNER JOIN it does not
-// multiply parent rows, so no DISTINCT is needed. The optional filters are
-// applied to the subquery (i.e. to CheckInTokens).
-func (w registrationWhereR[Q]) HasCheckInToken(filters ...bob.Mod[*dialect.SelectQuery]) mods.Where[Q] {
-	q := sqlite.Select(
-		sm.Columns(sqlite.Raw("1")),
-		sm.From(CheckInTokens.NameExpr()),
-		sm.Where(CheckInTokens.Columns.RegistrationID.EQ(w.cols.ID)),
-	)
-	q.Apply(filters...)
-	return mods.Where[Q]{E: sqlite.Exists(q)}
-}
-
-// HasCheckIn filters parents that have a matching CheckIn using a
-// correlated EXISTS subquery (semi-join). Unlike an INNER JOIN it does not
-// multiply parent rows, so no DISTINCT is needed. The optional filters are
-// applied to the subquery (i.e. to CheckIns).
-func (w registrationWhereR[Q]) HasCheckIn(filters ...bob.Mod[*dialect.SelectQuery]) mods.Where[Q] {
-	q := sqlite.Select(
-		sm.Columns(sqlite.Raw("1")),
-		sm.From(CheckIns.NameExpr()),
-		sm.Where(CheckIns.Columns.RegistrationID.EQ(w.cols.ID)),
-	)
-	q.Apply(filters...)
-	return mods.Where[Q]{E: sqlite.Exists(q)}
-}
-
 // HasTicketType filters parents that have a matching TicketType using a
 // correlated EXISTS subquery (semi-join). Unlike an INNER JOIN it does not
 // multiply parent rows, so no DISTINCT is needed. The optional filters are
@@ -912,138 +724,12 @@ func (w registrationWhereR[Q]) HasTicketType(filters ...bob.Mod[*dialect.SelectQ
 	return mods.Where[Q]{E: sqlite.Exists(q)}
 }
 
-// NULL-tolerant scan buffer for registrationScanMapperNullable:
-// on a LEFT JOIN miss every column comes back NULL, so each field uses the
-// nullable version of the column type even when the column itself is NOT NULL.
-type registrationPreloadBuf struct {
-	ID           null.Val[int64]
-	TicketTypeID null.Val[int64]
-	UserID       null.Val[string]
-	Status       null.Val[string]
-	CreatedAt    null.Val[string]
-	UpdatedAt    null.Val[string]
-}
-
-// registrationScanMapperNullable maps the preloaded registration
-// columns (prefixed with the runtime join alias) without reflection, while
-// keeping the LEFT JOIN semantics of the reflection-based mapper: a row whose
-// prefixed columns are all NULL yields nil (no child), and NULL values never
-// error, they just leave the zero value in the field.
-func registrationScanMapperNullable(prefix string) scan.Mapper[*Registration] {
-	return func(ctx context.Context, cols []string) (scan.BeforeFunc, func(any) (*Registration, error)) {
-		// resolve the column names once per query, not per row
-		type target struct {
-			idx int
-			dst func(b *registrationPreloadBuf) any
-		}
-		targets := make([]target, 0, 6)
-		for i, col := range cols {
-			name, ok := strings.CutPrefix(col, prefix)
-			if !ok {
-				continue
-			}
-			switch name {
-			case "id":
-				targets = append(targets, target{i, func(b *registrationPreloadBuf) any { return &b.ID }})
-			case "ticket_type_id":
-				targets = append(targets, target{i, func(b *registrationPreloadBuf) any { return &b.TicketTypeID }})
-			case "user_id":
-				targets = append(targets, target{i, func(b *registrationPreloadBuf) any { return &b.UserID }})
-			case "status":
-				targets = append(targets, target{i, func(b *registrationPreloadBuf) any { return &b.Status }})
-			case "created_at":
-				targets = append(targets, target{i, func(b *registrationPreloadBuf) any { return &b.CreatedAt }})
-			case "updated_at":
-				targets = append(targets, target{i, func(b *registrationPreloadBuf) any { return &b.UpdatedAt }})
-			}
-		}
-
-		// One scratch buffer reused for every row: before -> scan -> after runs
-		// synchronously per row, the scheduled columns are fully overwritten each
-		// row, and unselected columns stay zero, so a single buffer preserves the
-		// per-row NULL semantics without allocating a buffer per parent row. The
-		// returned child (o below) is always freshly allocated, so buf never
-		// escapes past the after func.
-		buf := new(registrationPreloadBuf)
-		return func(row *scan.Row) (any, error) {
-				for _, t := range targets {
-					row.ScheduleScanByIndex(t.idx, t.dst(buf))
-				}
-				return buf, nil
-			}, func(link any) (*Registration, error) {
-				buf := link.(*registrationPreloadBuf)
-
-				// Same rule as the reflection mapper's row validator: the child
-				// exists only if at least one of its columns is not NULL. Columns
-				// not selected by the query are never scanned and stay invalid,
-				// so this check also matches when only a subset is selected.
-				if !buf.ID.IsValue() &&
-					!buf.TicketTypeID.IsValue() &&
-					!buf.UserID.IsValue() &&
-					!buf.Status.IsValue() &&
-					!buf.CreatedAt.IsValue() &&
-					!buf.UpdatedAt.IsValue() {
-					return nil, nil
-				}
-
-				o := new(Registration)
-				if buf.ID.IsValue() {
-					o.ID = buf.ID.MustGet()
-				}
-				if buf.TicketTypeID.IsValue() {
-					o.TicketTypeID = buf.TicketTypeID.MustGet()
-				}
-				if buf.UserID.IsValue() {
-					o.UserID = buf.UserID.MustGet()
-				}
-				if buf.Status.IsValue() {
-					o.Status = buf.Status.MustGet()
-				}
-				if buf.CreatedAt.IsValue() {
-					o.CreatedAt = buf.CreatedAt.MustGet()
-				}
-				if buf.UpdatedAt.IsValue() {
-					o.UpdatedAt = buf.UpdatedAt.MustGet()
-				}
-				return o, nil
-			}
-	}
-}
-
 func (o *Registration) Preload(name string, retrieved any) error {
 	if o == nil {
 		return nil
 	}
 
 	switch name {
-	case "CheckInToken":
-		rel, ok := retrieved.(*CheckInToken)
-		if !ok {
-			return fmt.Errorf("registration cannot load %T as %q", retrieved, name)
-		}
-
-		o.R.CheckInToken = rel
-		o.R.Loaded.CheckInToken = true
-
-		if rel != nil {
-			rel.R.Registration = o
-			rel.R.Loaded.Registration = true
-		}
-		return nil
-	case "CheckIn":
-		rel, ok := retrieved.(*CheckIn)
-		if !ok {
-			return fmt.Errorf("registration cannot load %T as %q", retrieved, name)
-		}
-
-		o.R.CheckIn = rel
-		o.R.Loaded.CheckIn = true
-
-		if rel != nil {
-			rel.R.Registration = o
-			rel.R.Loaded.Registration = true
-		}
-		return nil
 	case "TicketType":
 		rel, ok := retrieved.(*TicketType)
 		if !ok {
@@ -1063,39 +749,11 @@ func (o *Registration) Preload(name string, retrieved any) error {
 }
 
 type registrationPreloader struct {
-	CheckInToken func(...sqlite.PreloadOption) sqlite.Preloader
-	CheckIn      func(...sqlite.PreloadOption) sqlite.Preloader
-	TicketType   func(...sqlite.PreloadOption) sqlite.Preloader
+	TicketType func(...sqlite.PreloadOption) sqlite.Preloader
 }
 
 func buildRegistrationPreloader() registrationPreloader {
 	return registrationPreloader{
-		CheckInToken: func(opts ...sqlite.PreloadOption) sqlite.Preloader {
-			return sqlite.Preload[*CheckInToken, CheckInTokenSlice](sqlite.PreloadRel{
-				Name: "CheckInToken",
-				Sides: []sqlite.PreloadSide{
-					{
-						From:        Registrations,
-						To:          CheckInTokens,
-						FromColumns: []string{"id"},
-						ToColumns:   []string{"registration_id"},
-					},
-				},
-			}, CheckInTokens.Columns.Names(), checkInTokenScanMapperNullable, opts...)
-		},
-		CheckIn: func(opts ...sqlite.PreloadOption) sqlite.Preloader {
-			return sqlite.Preload[*CheckIn, CheckInSlice](sqlite.PreloadRel{
-				Name: "CheckIn",
-				Sides: []sqlite.PreloadSide{
-					{
-						From:        Registrations,
-						To:          CheckIns,
-						FromColumns: []string{"id"},
-						ToColumns:   []string{"registration_id"},
-					},
-				},
-			}, CheckIns.Columns.Names(), checkInScanMapperNullable, opts...)
-		},
 		TicketType: func(opts ...sqlite.PreloadOption) sqlite.Preloader {
 			return sqlite.Preload[*TicketType, TicketTypeSlice](sqlite.PreloadRel{
 				Name: "TicketType",
@@ -1113,35 +771,15 @@ func buildRegistrationPreloader() registrationPreloader {
 }
 
 type registrationThenLoader[Q orm.Loadable] struct {
-	CheckInToken func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
-	CheckIn      func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
-	TicketType   func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+	TicketType func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
 }
 
 func buildRegistrationThenLoader[Q orm.Loadable]() registrationThenLoader[Q] {
-	type CheckInTokenLoadInterface interface {
-		LoadCheckInToken(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
-	}
-	type CheckInLoadInterface interface {
-		LoadCheckIn(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
-	}
 	type TicketTypeLoadInterface interface {
 		LoadTicketType(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
 	}
 
 	return registrationThenLoader[Q]{
-		CheckInToken: thenLoadBuilder[Q](
-			"CheckInToken",
-			func(ctx context.Context, exec bob.Executor, retrieved CheckInTokenLoadInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
-				return retrieved.LoadCheckInToken(ctx, exec, mods...)
-			},
-		),
-		CheckIn: thenLoadBuilder[Q](
-			"CheckIn",
-			func(ctx context.Context, exec bob.Executor, retrieved CheckInLoadInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
-				return retrieved.LoadCheckIn(ctx, exec, mods...)
-			},
-		),
 		TicketType: thenLoadBuilder[Q](
 			"TicketType",
 			func(ctx context.Context, exec bob.Executor, retrieved TicketTypeLoadInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
@@ -1149,162 +787,6 @@ func buildRegistrationThenLoader[Q orm.Loadable]() registrationThenLoader[Q] {
 			},
 		),
 	}
-}
-
-// LoadCheckInToken loads the registration's CheckInToken into the .R struct
-func (o *Registration) LoadCheckInToken(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
-	if o == nil {
-		return nil
-	}
-
-	// Reset the relationship
-	o.R.CheckInToken = nil
-	o.R.Loaded.CheckInToken = false
-
-	related, err := o.CheckInToken(mods...).One(ctx, exec)
-	if err != nil {
-		return err
-	}
-
-	related.R.Registration = o
-	related.R.Loaded.Registration = true
-
-	o.R.CheckInToken = related
-	o.R.Loaded.CheckInToken = true
-	return nil
-}
-
-// LoadCheckInToken loads the registration's CheckInToken into the .R struct
-func (os RegistrationSlice) LoadCheckInToken(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
-	if len(os) == 0 {
-		return nil
-	}
-
-	checkInTokens, err := os.CheckInToken(mods...).All(ctx, exec)
-	if err != nil {
-		return err
-	}
-
-	for _, o := range os {
-		if o == nil {
-			continue
-		}
-
-		o.R.CheckInToken = nil
-		o.R.Loaded.CheckInToken = true
-	}
-
-	// O(N+M) stitch via a map keyed by the join column (key -> []parent; was O(N*M)).
-	registrationByKey := make(map[int64][]*Registration, len(os))
-	for _, o := range os {
-		if o == nil {
-			continue
-		}
-
-		registrationByKey[o.ID] = append(registrationByKey[o.ID], o)
-	}
-
-	for _, rel := range checkInTokens {
-
-		owners, ok := registrationByKey[rel.RegistrationID]
-		if !ok {
-			continue
-		}
-
-		for _, o := range owners {
-
-			// to-one: keep only the first matching child (matches the previous break)
-			if o.R.CheckInToken != nil {
-				continue
-			}
-
-			rel.R.Registration = o
-			rel.R.Loaded.Registration = true
-
-			o.R.CheckInToken = rel
-
-		}
-	}
-
-	return nil
-}
-
-// LoadCheckIn loads the registration's CheckIn into the .R struct
-func (o *Registration) LoadCheckIn(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
-	if o == nil {
-		return nil
-	}
-
-	// Reset the relationship
-	o.R.CheckIn = nil
-	o.R.Loaded.CheckIn = false
-
-	related, err := o.CheckIn(mods...).One(ctx, exec)
-	if err != nil {
-		return err
-	}
-
-	related.R.Registration = o
-	related.R.Loaded.Registration = true
-
-	o.R.CheckIn = related
-	o.R.Loaded.CheckIn = true
-	return nil
-}
-
-// LoadCheckIn loads the registration's CheckIn into the .R struct
-func (os RegistrationSlice) LoadCheckIn(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
-	if len(os) == 0 {
-		return nil
-	}
-
-	checkIns, err := os.CheckIn(mods...).All(ctx, exec)
-	if err != nil {
-		return err
-	}
-
-	for _, o := range os {
-		if o == nil {
-			continue
-		}
-
-		o.R.CheckIn = nil
-		o.R.Loaded.CheckIn = true
-	}
-
-	// O(N+M) stitch via a map keyed by the join column (key -> []parent; was O(N*M)).
-	registrationByKey := make(map[int64][]*Registration, len(os))
-	for _, o := range os {
-		if o == nil {
-			continue
-		}
-
-		registrationByKey[o.ID] = append(registrationByKey[o.ID], o)
-	}
-
-	for _, rel := range checkIns {
-
-		owners, ok := registrationByKey[rel.RegistrationID]
-		if !ok {
-			continue
-		}
-
-		for _, o := range owners {
-
-			// to-one: keep only the first matching child (matches the previous break)
-			if o.R.CheckIn != nil {
-				continue
-			}
-
-			rel.R.Registration = o
-			rel.R.Loaded.Registration = true
-
-			o.R.CheckIn = rel
-
-		}
-	}
-
-	return nil
 }
 
 // LoadTicketType loads the registration's TicketType into the .R struct
@@ -1384,10 +866,8 @@ func (os RegistrationSlice) LoadTicketType(ctx context.Context, exec bob.Executo
 }
 
 type registrationJoins[Q joinable] struct {
-	typ          string
-	CheckInToken modAs[Q, checkInTokenColumns]
-	CheckIn      modAs[Q, checkInColumns]
-	TicketType   modAs[Q, ticketTypeColumns]
+	typ        string
+	TicketType modAs[Q, ticketTypeColumns]
 }
 
 func (j registrationJoins[Q]) aliasedAs(alias string) registrationJoins[Q] {
@@ -1397,34 +877,6 @@ func (j registrationJoins[Q]) aliasedAs(alias string) registrationJoins[Q] {
 func buildRegistrationJoins[Q joinable](cols registrationColumns, typ string) registrationJoins[Q] {
 	return registrationJoins[Q]{
 		typ: typ,
-		CheckInToken: modAs[Q, checkInTokenColumns]{
-			c: CheckInTokens.Columns,
-			f: func(q Q, to checkInTokenColumns) bob.Mod[Q] {
-				mods := make(mods.QueryMods[Q], 0, 1)
-
-				{
-					mods = append(mods, dialect.Join[Q](typ, CheckInTokens.NameExpr().As(to.Alias())).On(
-						to.RegistrationID.EQ(cols.ID),
-					))
-				}
-
-				return mods
-			},
-		},
-		CheckIn: modAs[Q, checkInColumns]{
-			c: CheckIns.Columns,
-			f: func(q Q, to checkInColumns) bob.Mod[Q] {
-				mods := make(mods.QueryMods[Q], 0, 1)
-
-				{
-					mods = append(mods, dialect.Join[Q](typ, CheckIns.NameExpr().As(to.Alias())).On(
-						to.RegistrationID.EQ(cols.ID),
-					))
-				}
-
-				return mods
-			},
-		},
 		TicketType: modAs[Q, ticketTypeColumns]{
 			c: TicketTypes.Columns,
 			f: func(q Q, to ticketTypeColumns) bob.Mod[Q] {

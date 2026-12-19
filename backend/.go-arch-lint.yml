@@ -17,15 +17,15 @@ components:
     in: internal/event
   ticket:
     in: internal/ticket
+  # ticket の bob の生成モデル（migrations/*.sql から生成）。ticket の mayDependOn には、ticket の移行の PR で足す。
+  ticket-dbmodel:
+    in: internal/ticket/dbmodel
   profile:
     in: internal/profile
   checkin:
     in: internal/checkin
   http:
     in: x/http
-  # bob の生成モデル（migrations/*.sql から生成）。使う機能の mayDependOn には、その機能の移行の PR で足す。
-  dbmodel:
-    in: x/dbmodel
   test:
     in: x/test
   public:

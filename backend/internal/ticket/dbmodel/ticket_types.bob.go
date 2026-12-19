@@ -53,7 +53,6 @@ type TicketTypesQuery = *sqlite.ViewQuery[*TicketType, TicketTypeSlice]
 // ticketTypeR is where relationships are stored.
 type ticketTypeR struct {
 	Registrations RegistrationSlice // fk_registrations_0
-	Event         *Event            // fk_ticket_types_0
 	// Loaded reports whether each relationship has been loaded.
 	// A relationship's bool is set by Load*, Preload, ThenLoad, factory builds,
 	// and to-one Attach/Insert operations. To-many Attach/Insert operations leave it unchanged.
@@ -63,7 +62,6 @@ type ticketTypeR struct {
 // ticketTypeRLoaded tracks which relationships on TicketType have been loaded.
 type ticketTypeRLoaded struct {
 	Registrations bool // fk_registrations_0
-	Event         bool // fk_ticket_types_0
 }
 
 func buildTicketTypeColumns(tableName string) ticketTypeColumns {
@@ -728,25 +726,6 @@ func (os TicketTypeSlice) Registrations(mods ...bob.Mod[*dialect.SelectQuery]) R
 	)...)
 }
 
-// Event starts a query for related objects on events
-func (o *TicketType) Event(mods ...bob.Mod[*dialect.SelectQuery]) EventsQuery {
-	return Events.Query(append(mods,
-		sm.Where(Events.Columns.ID.EQ(sqlite.Arg(o.EventID))),
-	)...)
-}
-
-func (os TicketTypeSlice) Event(mods ...bob.Mod[*dialect.SelectQuery]) EventsQuery {
-	PKArgSlice := make([]bob.Expression, len(os))
-	for i, o := range os {
-		PKArgSlice[i] = sqlite.ArgGroup(o.EventID)
-	}
-	PKArgExpr := sqlite.Group(PKArgSlice...)
-
-	return Events.Query(append(mods,
-		sm.Where(sqlite.Group(Events.Columns.ID).OP("IN", PKArgExpr)),
-	)...)
-}
-
 func insertTicketTypeRegistrations0(ctx context.Context, exec bob.Executor, registrations1 []*RegistrationSetter, ticketType0 *TicketType) (RegistrationSlice, error) {
 	for i := range registrations1 {
 		registrations1[i].TicketTypeID = omit.From(ticketType0.ID)
@@ -817,56 +796,6 @@ func (ticketType0 *TicketType) AttachRegistrations(ctx context.Context, exec bob
 	return nil
 }
 
-func attachTicketTypeEvent0(ctx context.Context, exec bob.Executor, count int, ticketType0 *TicketType, event1 *Event) (*TicketType, error) {
-	setter := &TicketTypeSetter{
-		EventID: omit.From(event1.ID),
-	}
-
-	err := ticketType0.Update(ctx, exec, setter)
-	if err != nil {
-		return nil, fmt.Errorf("attachTicketTypeEvent0: %w", err)
-	}
-
-	return ticketType0, nil
-}
-
-func (ticketType0 *TicketType) InsertEvent(ctx context.Context, exec bob.Executor, related *EventSetter) error {
-	var err error
-
-	event1, err := Events.Insert(related).One(ctx, exec)
-	if err != nil {
-		return fmt.Errorf("inserting related objects: %w", err)
-	}
-
-	_, err = attachTicketTypeEvent0(ctx, exec, 1, ticketType0, event1)
-	if err != nil {
-		return err
-	}
-
-	ticketType0.R.Event = event1
-	ticketType0.R.Loaded.Event = true
-
-	event1.R.TicketTypes = append(event1.R.TicketTypes, ticketType0)
-
-	return nil
-}
-
-func (ticketType0 *TicketType) AttachEvent(ctx context.Context, exec bob.Executor, event1 *Event) error {
-	var err error
-
-	_, err = attachTicketTypeEvent0(ctx, exec, 1, ticketType0, event1)
-	if err != nil {
-		return err
-	}
-
-	ticketType0.R.Event = event1
-	ticketType0.R.Loaded.Event = true
-
-	event1.R.TicketTypes = append(event1.R.TicketTypes, ticketType0)
-
-	return nil
-}
-
 type ticketTypeWhere[Q sqlite.Filterable] struct {
 	cols                 ticketTypeColumns
 	ID                   sqlite.WhereMod[Q, int64]
@@ -917,20 +846,6 @@ func (w ticketTypeWhereR[Q]) HasRegistrations(filters ...bob.Mod[*dialect.Select
 		sm.Columns(sqlite.Raw("1")),
 		sm.From(Registrations.NameExpr()),
 		sm.Where(Registrations.Columns.TicketTypeID.EQ(w.cols.ID)),
-	)
-	q.Apply(filters...)
-	return mods.Where[Q]{E: sqlite.Exists(q)}
-}
-
-// HasEvent filters parents that have a matching Event using a
-// correlated EXISTS subquery (semi-join). Unlike an INNER JOIN it does not
-// multiply parent rows, so no DISTINCT is needed. The optional filters are
-// applied to the subquery (i.e. to Events).
-func (w ticketTypeWhereR[Q]) HasEvent(filters ...bob.Mod[*dialect.SelectQuery]) mods.Where[Q] {
-	q := sqlite.Select(
-		sm.Columns(sqlite.Raw("1")),
-		sm.From(Events.NameExpr()),
-		sm.Where(Events.Columns.ID.EQ(w.cols.EventID)),
 	)
 	q.Apply(filters...)
 	return mods.Where[Q]{E: sqlite.Exists(q)}
@@ -1073,57 +988,24 @@ func (o *TicketType) Preload(name string, retrieved any) error {
 			}
 		}
 		return nil
-	case "Event":
-		rel, ok := retrieved.(*Event)
-		if !ok {
-			return fmt.Errorf("ticketType cannot load %T as %q", retrieved, name)
-		}
-
-		o.R.Event = rel
-		o.R.Loaded.Event = true
-
-		if rel != nil {
-			rel.R.TicketTypes = append(rel.R.TicketTypes, o)
-		}
-		return nil
 	default:
 		return fmt.Errorf("ticketType has no relationship %q", name)
 	}
 }
 
-type ticketTypePreloader struct {
-	Event func(...sqlite.PreloadOption) sqlite.Preloader
-}
+type ticketTypePreloader struct{}
 
 func buildTicketTypePreloader() ticketTypePreloader {
-	return ticketTypePreloader{
-		Event: func(opts ...sqlite.PreloadOption) sqlite.Preloader {
-			return sqlite.Preload[*Event, EventSlice](sqlite.PreloadRel{
-				Name: "Event",
-				Sides: []sqlite.PreloadSide{
-					{
-						From:        TicketTypes,
-						To:          Events,
-						FromColumns: []string{"event_id"},
-						ToColumns:   []string{"id"},
-					},
-				},
-			}, Events.Columns.Names(), eventScanMapperNullable, opts...)
-		},
-	}
+	return ticketTypePreloader{}
 }
 
 type ticketTypeThenLoader[Q orm.Loadable] struct {
 	Registrations func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
-	Event         func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
 }
 
 func buildTicketTypeThenLoader[Q orm.Loadable]() ticketTypeThenLoader[Q] {
 	type RegistrationsLoadInterface interface {
 		LoadRegistrations(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
-	}
-	type EventLoadInterface interface {
-		LoadEvent(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
 	}
 
 	return ticketTypeThenLoader[Q]{
@@ -1131,12 +1013,6 @@ func buildTicketTypeThenLoader[Q orm.Loadable]() ticketTypeThenLoader[Q] {
 			"Registrations",
 			func(ctx context.Context, exec bob.Executor, retrieved RegistrationsLoadInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
 				return retrieved.LoadRegistrations(ctx, exec, mods...)
-			},
-		),
-		Event: thenLoadBuilder[Q](
-			"Event",
-			func(ctx context.Context, exec bob.Executor, retrieved EventLoadInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
-				return retrieved.LoadEvent(ctx, exec, mods...)
 			},
 		),
 	}
@@ -1210,82 +1086,6 @@ func (os TicketTypeSlice) LoadRegistrations(ctx context.Context, exec bob.Execut
 			rel.R.Loaded.TicketType = true
 
 			o.R.Registrations = append(o.R.Registrations, rel)
-
-		}
-	}
-
-	return nil
-}
-
-// LoadEvent loads the ticketType's Event into the .R struct
-func (o *TicketType) LoadEvent(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
-	if o == nil {
-		return nil
-	}
-
-	// Reset the relationship
-	o.R.Event = nil
-	o.R.Loaded.Event = false
-
-	related, err := o.Event(mods...).One(ctx, exec)
-	if err != nil {
-		return err
-	}
-
-	related.R.TicketTypes = append(related.R.TicketTypes, o)
-
-	o.R.Event = related
-	o.R.Loaded.Event = true
-	return nil
-}
-
-// LoadEvent loads the ticketType's Event into the .R struct
-func (os TicketTypeSlice) LoadEvent(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
-	if len(os) == 0 {
-		return nil
-	}
-
-	events, err := os.Event(mods...).All(ctx, exec)
-	if err != nil {
-		return err
-	}
-
-	for _, o := range os {
-		if o == nil {
-			continue
-		}
-
-		o.R.Event = nil
-		o.R.Loaded.Event = true
-	}
-
-	// O(N+M) stitch via a map keyed by the join column (key -> []parent; was O(N*M)).
-	ticketTypeByKey := make(map[int64][]*TicketType, len(os))
-	for _, o := range os {
-		if o == nil {
-			continue
-		}
-
-		ticketTypeByKey[o.EventID] = append(ticketTypeByKey[o.EventID], o)
-	}
-
-	for _, rel := range events {
-
-		owners, ok := ticketTypeByKey[rel.ID]
-		if !ok {
-			continue
-		}
-
-		for _, o := range owners {
-
-			// to-one: keep only the first matching child (matches the previous break)
-			if o.R.Event != nil {
-				continue
-			}
-
-			rel.R.TicketTypes = append(rel.R.TicketTypes, o)
-
-			o.R.Event = rel
 
 		}
 	}
@@ -1437,7 +1237,6 @@ func (os TicketTypeSlice) LoadCountRegistrations(ctx context.Context, exec bob.E
 type ticketTypeJoins[Q joinable] struct {
 	typ           string
 	Registrations modAs[Q, registrationColumns]
-	Event         modAs[Q, eventColumns]
 }
 
 func (j ticketTypeJoins[Q]) aliasedAs(alias string) ticketTypeJoins[Q] {
@@ -1455,20 +1254,6 @@ func buildTicketTypeJoins[Q joinable](cols ticketTypeColumns, typ string) ticket
 				{
 					mods = append(mods, dialect.Join[Q](typ, Registrations.NameExpr().As(to.Alias())).On(
 						to.TicketTypeID.EQ(cols.ID),
-					))
-				}
-
-				return mods
-			},
-		},
-		Event: modAs[Q, eventColumns]{
-			c: Events.Columns,
-			f: func(q Q, to eventColumns) bob.Mod[Q] {
-				mods := make(mods.QueryMods[Q], 0, 1)
-
-				{
-					mods = append(mods, dialect.Join[Q](typ, Events.NameExpr().As(to.Alias())).On(
-						to.ID.EQ(cols.EventID),
 					))
 				}
 

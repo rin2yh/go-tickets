@@ -17,18 +17,12 @@ import (
 var Preload = getPreloaders()
 
 type preloaders struct {
-	CheckInToken checkInTokenPreloader
-	CheckIn      checkInPreloader
-	Event        eventPreloader
 	Registration registrationPreloader
 	TicketType   ticketTypePreloader
 }
 
 func getPreloaders() preloaders {
 	return preloaders{
-		CheckInToken: buildCheckInTokenPreloader(),
-		CheckIn:      buildCheckInPreloader(),
-		Event:        buildEventPreloader(),
 		Registration: buildRegistrationPreloader(),
 		TicketType:   buildTicketTypePreloader(),
 	}
@@ -41,18 +35,12 @@ var (
 )
 
 type thenLoaders[Q orm.Loadable] struct {
-	CheckInToken checkInTokenThenLoader[Q]
-	CheckIn      checkInThenLoader[Q]
-	Event        eventThenLoader[Q]
 	Registration registrationThenLoader[Q]
 	TicketType   ticketTypeThenLoader[Q]
 }
 
 func getThenLoaders[Q orm.Loadable]() thenLoaders[Q] {
 	return thenLoaders[Q]{
-		CheckInToken: buildCheckInTokenThenLoader[Q](),
-		CheckIn:      buildCheckInThenLoader[Q](),
-		Event:        buildEventThenLoader[Q](),
 		Registration: buildRegistrationThenLoader[Q](),
 		TicketType:   buildTicketTypeThenLoader[Q](),
 	}

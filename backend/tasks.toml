@@ -9,12 +9,7 @@ run = "go test ./..."
 description = "Regenerate Go files such as mimic mocks and bob models"
 hide = true
 dir = "backend"
-# bobgen-sql は migrations/*.sql から x/dbmodel を生成する（設定は bobgen.yaml）。
-# CGO_ENABLED=0 は、SQL の解析器（pg_query）を cgo ではなく wasm 版で組ませるため。C のツールチェーンに頼らない。
-run = [
-  "go generate ./...",
-  "CGO_ENABLED=0 go tool bobgen-sql -c bobgen.yaml",
-]
+run = "go generate ./..."
 
 [lint-go]
 description = "Lint Go packages with golangci-lint"

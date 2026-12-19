@@ -1,3 +1,4 @@
 frontend/admin/src/routeTree.gen.ts linguist-generated=true
 backend/**/mock_gen_test.go linguist-generated=true
-backend/x/dbmodel/*.bob.go linguist-generated=true
+backend/**/*.bob.go linguist-generated=true
+backend/**/*.bob.sql linguist-generated=true

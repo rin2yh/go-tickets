@@ -1,19 +1,18 @@
-# bob のコード生成（go tool bobgen-sql）の設定。mise run generate-go で生成し直す。
+# bob の生成モデルの設定。go generate（mise run generate-go）で、generate.go からリポジトリの backend を起点に動かす。
 # 入力は migrations/*.sql で、DB に繋がずにスキーマを読む。
 sql:
   dialect: sqlite
   pattern: migrations/*.sql
-  # SQL ファイルからの生成（bob の queries）。各機能の query/ に置き、生成先も同じディレクトリ（パッケージ名 query）。
-  # 存在しないディレクトリを書くと生成が失敗するので、SQL ファイルを足す移行の PR で、その機能の行を足す。
-  # queries:
-  #   - internal/ticket/query
-  queries: []
+  # ticket が書くテーブルだけを生成する。only は sql: の下に書く（最上位に書くと黙って無視される）。
+  # 他の機能のテーブルは、その機能の dbmodel か、SQL ファイルからの生成（internal/<機能>/query）か生の SQL で読む。
+  only:
+    ticket_types:
+    registrations:
 
 plugins:
-  # 生成モデル。テーブルごとの型と、SelectWhere などの型付きの条件。
   models:
     pkgname: dbmodel
-    destination: x/dbmodel
+    destination: internal/ticket/dbmodel
   # 使わない。テーブルや列の情報は生成モデルから引ける。
   dbinfo:
     disabled: true
