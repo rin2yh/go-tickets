@@ -150,9 +150,9 @@ func TestIsAdmin(t *testing.T) {
 		{name: "unknown user", userID: "missing", want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := IsAdmin(context.Background(), db, tc.userID)
+			got, err := isAdmin(context.Background(), db, tc.userID)
 			if err != nil || got != tc.want {
-				t.Fatalf("IsAdmin(%q) = %t, %v; want %t", tc.userID, got, err, tc.want)
+				t.Fatalf("isAdmin(%q) = %t, %v; want %t", tc.userID, got, err, tc.want)
 			}
 		})
 	}

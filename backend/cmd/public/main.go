@@ -33,8 +33,9 @@ func main() {
 	db := sql.OpenDB(connector)
 	client := fetch.NewClient().HTTPClient(fetch.RedirectModeFollow)
 	client.Timeout = 5 * time.Second
+	clerkSecret := cloudflare.Getenv("CLERK_SECRET_KEY")
 	authenticator, err := auth.New(
-		cloudflare.Getenv("CLERK_SECRET_KEY"),
+		clerkSecret,
 		strings.Split(cloudflare.Getenv("CLERK_AUTHORIZED_PARTIES"), ","),
 		client,
 		"",
@@ -42,14 +43,14 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	clerkSecret := cloudflare.Getenv("CLERK_SECRET_KEY")
 	clerkUsers := clerkuser.NewClient(&clerk.ClientConfig{BackendConfig: clerk.BackendConfig{Key: &clerkSecret, HTTPClient: client}})
 	profiles := profile.NewStore(clerkUsers, db)
 	handler := ticket.NewHandler(ticket.SQLQuery{DB: db}, ticket.SQLCommand{DB: db}, profiles)
-	profileHandler := profile.Handler{Store: profiles}
+	profileHandler := profile.NewHandler(profiles)
 	events := event.NewHandler(event.SQLQuery{DB: db}, event.SQLCommand{DB: db})
 	key := checkInTokenKey(cloudflare.Getenv("CHECK_IN_TOKEN_KEY"), cloudflare.Getenv("CHECK_IN_TOKEN_KEYS"))
-	tokens := checkin.NewTokenHandler(checkin.SQLTokens{DB: db}, key)
+	tokenStore := checkin.SQLTokens{DB: db}
+	tokens := checkin.NewTokenHandler(tokenStore, key)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handler.Health)
 	mux.Handle("GET /api/auth/config", handler.AuthConfig(cloudflare.Getenv("CLERK_PUBLISHABLE_KEY")))
@@ -63,7 +64,7 @@ func main() {
 	mux.Handle("POST /api/registrations/cancel", protected(http.HandlerFunc(handler.CancelRegistration)))
 	mux.Handle("POST /api/check-in-token", protected(http.HandlerFunc(tokens.Issue)))
 	cron.ScheduleTaskNonBlock(func(ctx context.Context) error {
-		deleteRetiredTokens(ctx, checkin.SQLTokens{DB: db}, key)
+		deleteRetiredTokens(ctx, tokenStore, key)
 		return nil
 	})
 	workers.Serve(authenticator.Wrap(mux))
