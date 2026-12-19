@@ -6,10 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-
-	"github.com/stephenafamo/bob"
-	sqdialect "github.com/stephenafamo/bob/dialect/sqlite/dialect"
-	"github.com/stephenafamo/bob/expr"
 )
 
 var (
@@ -119,33 +115,3 @@ type Query interface {
 
 type SQLCommand struct{ DB *sql.DB }
 type SQLQuery struct{ DB *sql.DB }
-
-var sqliteExpr = expr.Builder[sqdialect.Expression, sqdialect.Expression]{}
-
-func arg(values ...any) sqdialect.Expression { return sqliteExpr.Arg(values...) }
-
-func quote(names ...string) sqdialect.Expression { return sqliteExpr.Quote(names...) }
-
-func selectQuery(mods ...bob.Mod[*sqdialect.SelectQuery]) bob.BaseQuery[*sqdialect.SelectQuery] {
-	q := &sqdialect.SelectQuery{}
-	for _, mod := range mods {
-		mod.Apply(q)
-	}
-	return bob.BaseQuery[*sqdialect.SelectQuery]{Expression: q, Dialect: sqdialect.Dialect, QueryType: bob.QueryTypeSelect}
-}
-
-func insertQuery(mods ...bob.Mod[*sqdialect.InsertQuery]) bob.BaseQuery[*sqdialect.InsertQuery] {
-	q := &sqdialect.InsertQuery{}
-	for _, mod := range mods {
-		mod.Apply(q)
-	}
-	return bob.BaseQuery[*sqdialect.InsertQuery]{Expression: q, Dialect: sqdialect.Dialect, QueryType: bob.QueryTypeInsert}
-}
-
-func exec(ctx context.Context, db *sql.DB, query bob.Query) (sql.Result, error) {
-	sqlText, args, err := bob.Build(ctx, query)
-	if err != nil {
-		return nil, err
-	}
-	return db.ExecContext(ctx, sqlText, args...)
-}

@@ -153,7 +153,7 @@ func TestSQLQueryDatabaseErrors(t *testing.T) {
 		if err := db.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := (ticket.SQLQuery{DB: db}).Registrations(ctx, "user"); err == nil || got != nil {
+		if got, err := (ticket.SQLQuery{DB: db}).Registrations(ctx, "user"); err == nil || err.Error() != "registrations: sql: database is closed" || got != nil {
 			t.Fatalf("Registrations() = %#v, %v; want nil and an error", got, err)
 		}
 	})
@@ -177,6 +177,33 @@ func TestSQLQueryAdminRegistrationFilters(t *testing.T) {
 			t.Fatalf("AdminRegistrations(%q, %q) = %#v, %v; want %d items", in.status, in.ticketID, got, err, want.total)
 		}
 	})
+}
+
+// TestSQLQueryAdminRegistrationItems は、申込一覧の中身と並び、取消の件数を確かめる。
+// 申込の ID の順と申込日時の順をずらし、名前のある参加者と無い参加者を混ぜておく。
+// Seed の申込: 1 = "user" / 券種 12、3 = "other" / 券種 11（どちらもイベント 1）。
+func TestSQLQueryAdminRegistrationItems(t *testing.T) {
+	db := store.NewDB(t)
+	store.Seed(t, db)
+	for _, statement := range []string{
+		`UPDATE registrations SET created_at = '2026-01-02 00:00:00' WHERE id = 1`,
+		`UPDATE registrations SET created_at = '2026-01-01 00:00:00' WHERE id = 3`,
+		`INSERT INTO participant_profiles(user_id, name) VALUES ('other', 'Other')`,
+		`INSERT INTO registrations(ticket_type_id, user_id) VALUES (12, 'gone')`,
+		`UPDATE registrations SET status = 'cancelled' WHERE user_id = 'gone'`,
+	} {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := (ticket.SQLQuery{DB: db}).AdminRegistrations(context.Background(), 1, "active", "all", 1)
+	want := []ticket.AdminRegistration{
+		{UserID: "other", Name: "Other", TicketTypeID: 11, TicketName: "Alpha", CreatedAt: "2026-01-01 00:00:00"},
+		{UserID: "user", Name: "", TicketTypeID: 12, TicketName: "Zed", CreatedAt: "2026-01-02 00:00:00"},
+	}
+	if err != nil || got.Active != 2 || got.Cancelled != 1 || !reflect.DeepEqual(got.Items, want) {
+		t.Fatalf("AdminRegistrations() = %#v, %v; want active=2 cancelled=1 items=%#v", got, err, want)
+	}
 }
 
 // TestSQLQueryRegistrationsOrder は、申込をイベントの ID、券種の ID の順に返すことを確かめる。

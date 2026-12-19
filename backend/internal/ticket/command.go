@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/stephenafamo/bob"
+	"github.com/stephenafamo/bob/dialect/sqlite"
 	"github.com/stephenafamo/bob/dialect/sqlite/im"
 )
 
@@ -51,7 +53,7 @@ func (s SQLCommand) DeleteTicketType(ctx context.Context, id int64) error {
 func (s SQLCommand) Register(ctx context.Context, typeID int64, userID string) error {
 	// The trigger performs the conditional counter update in the same SQLite statement.
 	// RAISE(ABORT) rolls the INSERT back when the UPDATE affects zero rows.
-	_, err := exec(ctx, s.DB, insertQuery(im.Into("registrations", "ticket_type_id", "user_id"), im.Values(arg(typeID, userID))))
+	_, err := bob.Exec(ctx, bob.NewDB(s.DB), sqlite.Insert(im.Into("registrations", "ticket_type_id", "user_id"), im.Values(sqlite.Arg(typeID, userID))))
 	if err != nil {
 		return dbError("register", err)
 	}
