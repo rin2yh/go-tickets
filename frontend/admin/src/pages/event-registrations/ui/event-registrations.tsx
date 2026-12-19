@@ -15,7 +15,6 @@ import {
 } from "@go-tickets/ui/components/table";
 import { useEvent, registrationsQueryOptions } from "../../../entities/event";
 import { formatJST } from "../../../shared/lib/datetime";
-// oxlint-disable-next-line complexity
 export interface EventRegistrationsPageProps {
   eventId: string;
   status: "active" | "cancelled";

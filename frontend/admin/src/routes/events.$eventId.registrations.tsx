@@ -1,15 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { EventRegistrationsPage } from "../pages/event-registrations";
 
+// status・ticket・page は親のルート（/events/$eventId）の validateSearch で解釈したものを使う。
 export const Route = createFileRoute("/events/$eventId/registrations")({
-  // oxlint-disable-next-line no-restricted-types
-  validateSearch: (search: Record<string, unknown>) => ({
-    status: search.status === "cancelled" ? ("cancelled" as const) : ("active" as const),
-    ticket: typeof search.ticket === "string" ? search.ticket : "all",
-    page: Math.max(1, Number(search.page) || 1),
-  }),
   component: EventRegistrationsRoute,
 });
+
 function EventRegistrationsRoute() {
   const { eventId } = Route.useParams();
   const search = Route.useSearch();
@@ -17,7 +13,9 @@ function EventRegistrationsRoute() {
   return (
     <EventRegistrationsPage
       eventId={eventId}
-      {...search}
+      status={search.status}
+      ticket={search.ticket}
+      page={search.page}
       onSearchChange={(next) => void navigate({ search: (old) => ({ ...old, ...next }) })}
     />
   );
