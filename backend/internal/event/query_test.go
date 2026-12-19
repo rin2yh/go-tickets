@@ -87,6 +87,31 @@ func TestEvents(t *testing.T) {
 	}
 }
 
+// TestQueryRegistrationCounts は、申込の件数を管理者の読み取りでだけ読むことを確かめる。
+// registrations を読めない DB で、公開の読み取りは通り、管理者の読み取りは誤りを返す。
+func TestQueryRegistrationCounts(t *testing.T) {
+	db := store.NewDB(t)
+	store.Seed(t, db)
+	for _, table := range []string{"check_in_tokens", "check_ins", "registrations"} {
+		if _, err := db.Exec("DROP TABLE " + table); err != nil {
+			t.Fatal(err)
+		}
+	}
+	query, ctx := event.SQLQuery{DB: db}, context.Background()
+	if _, err := query.Events(ctx); err != nil {
+		t.Fatalf("Events() error = %v; want no registrations read", err)
+	}
+	if _, err := query.Event(ctx, 1); err != nil {
+		t.Fatalf("Event() error = %v; want no registrations read", err)
+	}
+	if got, err := query.AdminEvents(ctx); err == nil || got != nil {
+		t.Fatalf("AdminEvents() = %#v, %v; want an error", got, err)
+	}
+	if _, err := query.AdminEvent(ctx, 1); err == nil || errors.Is(err, event.ErrNotFound) {
+		t.Fatalf("AdminEvent() error = %v; want a database error", err)
+	}
+}
+
 // TestQueryDatabaseErrors は、DB の失敗を、見つからない（ErrNotFound）と取り違えずに返すことを確かめる。
 func TestQueryDatabaseErrors(t *testing.T) {
 	db := store.NewDB(t)

@@ -88,7 +88,7 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 | `internal/event` | `SQLCommand.CreateEvent`・`UpdateEvent` | 公開状態の空の判定 `== ""` を `<= ""` に（conditional_binary、2 件） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
 | `internal/event` | `SQLCommand.UpdateEvent`・`DeleteEvent` | `RowsAffected` のエラーの判定を false・ブロックを空・エラーを nil に（6 件） | SQLite の driver は `RowsAffected` でエラーを返さない |
 | `internal/event` | `SQLCommand.UpdateEvent`・`DeleteEvent` | 更新・削除した行数の判定 `== 0` を `<= 0` に（conditional_binary、2 件） | 行数は負にならないので、判定が変わらない |
-| `internal/event` | `SQLCommand`・`SQLQuery` の各関数 | `fmt.Errorf` の前置きの文言を `""` に（string_literal、7 件） | 利用者に返さないエラーの文言。テストはエラーの有無と種類で確かめる |
+| `internal/event` | `SQLCommand`・`SQLQuery` の各関数 | `fmt.Errorf` の前置きの文言を `""` に（string_literal、6 件） | 利用者に返さないエラーの文言。テストはエラーの有無と種類で確かめる |
 | `internal/event` | `ErrNotFound` | エラーの文言 `"event_not_found"` を `""` に（string_literal） | 利用者には返さない。ハンドラは `errors.Is` で見て `"not_found"` を返す |
 | `internal/event` | `Handler.CreateEvent`・`UpdateEvent`・`eventBody.input` | エラーコードの空の判定 `!= ""` を `> ""` に（4 件）、`== ""` を `<= ""` に（1 件）（conditional_binary） | 文字列は `""` でなければ `""` より大きく、`""` 以下なら `""` だけなので、判定が変わらない |
 | `internal/event` | `Handler.CreateEvent`・`UpdateEvent` | 公開状態の判定 `== StatusPublished` を `>= StatusPublished` に（conditional_binary、2 件） | `eventBody.input` が公開状態を `"draft"` と `"published"` に限り、`"draft"` は `"published"` より小さいので、判定が変わらない |
@@ -98,10 +98,11 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 | `internal/event` | `validatePublished` | 説明の空の判定 `== ""` を `<= ""` に（conditional_binary） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |
 | `internal/event` | `eventID` | 失敗のときに返す id `0` を `1` に（boundary_value） | 呼び元は `ok` が false なら id を使わない |
 | `internal/event` | `SQLQuery.one` | 件数の判定 `== 0` を `<= 0` に（conditional_binary） | `len` は負にならないので、判定が変わらない |
-| `internal/event` | `SQLQuery.read` | `ORDER BY e.id, t.id` を外す（assignment_removal・string_literal、2 件） | SQL は ORDER BY 無しでは順を保証しないので要る。テストの SQLite では同じ順に出るので殺せない |
-| `internal/event` | `SQLQuery.read` | `rows.Close` の defer を外す（3 件） | 読み終えた rows は `Next` が閉じるので、結果が変わらない |
-| `internal/event` | `SQLQuery.read` | `Scan`・`rows.Err` のエラーの判定を false・ブロックを空に（4 件） | 列の型がスキーマで決まっており、テストの SQLite では読み取りの途中で失敗しない |
-| `internal/event` | `SQLQuery.read` | 前の行と同じイベントかの判定 `!=` を `<` に・件数 `== 0` を `<= 0` に（conditional_binary、2 件） | 行は `ORDER BY e.id` で id の昇順に来るので `!=` と `<` は同じ。`len` は負にならない |
+| `internal/event` | `SQLQuery.read` | 公開状態の絞り込みの表の別名 `"e"` を `""` に（string_literal） | `publication_status` は `events` にしか無いので、別名が無くても同じ列を指す |
+| `internal/event` | `SQLQuery.read` | 前の行と同じイベントかの判定 `!=` を `<` に・件数 `== 0` を `<= 0` に（conditional_binary、2 件） | 行は生成クエリの `ORDER BY e.id` で id の昇順に来るので `!=` と `<` は同じ。`len` は負にならない |
+| `internal/event` | `registrationCounts` | イベントの絞り込み（`eventID != nil` の判定を false・ブロックを空・`mods` への追加を外す、3 件） | 読む行を減らすだけ。件数は券種 ID で引くので、他のイベントの券種の件数が混じっても結果は変わらない |
+| `internal/event` | `registrationCounts` | `scan` の `db:"ticket_type_id"`・`db:"count"` タグを `""` に（string_literal、2 件） | `scan.StructMapper` はタグが無いとフィールド名を snake_case にした列名で照らすので、同じ列を読む |
+| `internal/event` | `registrationCounts` | `COUNT(*)` の `*` を `""` に（string_literal） | SQLite は引数の無い `COUNT()` を `COUNT(*)` と同じに扱う |
 | `internal/checkin` | `ParseKey`・`validVersion`・`Handler.Attendees`・`Handler.CheckIn` | 空文字との比較 `== ""` → `<= ""`、`!= ""` → `> ""` | 文字列で `< ""` は成り立たないので同じ結果 |
 | `internal/checkin` | 全体 | `fmt.Errorf` の書式（`"…: %w"`）を `""` に | 包む文は記録のためだけで、呼び手は番兵の誤りか否かで分ける。番兵でない誤りはどれもハンドラで `database_error` になる。`QR check-in tokens unavailable` の記録の文も同じ |
 | `internal/checkin` | `newToken`・`SQLTokens.Issue`・`currentToken` | `rand.Read` の誤りの分岐（条件の置き換え・削除・`return err` → `return nil`・`""` の置き換え） | `crypto/rand` の Read は失敗しないので到達しない |
