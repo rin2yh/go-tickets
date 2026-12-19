@@ -13,10 +13,11 @@ linters:
     forbidigo:
       # 変数名ではなく型で照合する。v2 のキーは analyze-types（ハイフン）。analyze_types は黙って無視される。
       analyze-types: true
+      # どの規則も型で照合するので、interface（bob.Executor など）越しの呼び出しは止まらない。
+      # interface に BeginTx や関連の挿入のメソッドを足して呼ばない。
       forbid:
         # D1 の database/sql ドライバ（workers-go）はトランザクションを持たない（BeginTx は常にエラー）。
         # テストの土台（modernc の SQLite）では動いてしまい、本番でしか分からないので lint で止める。
-        # 型で照合するので、interface（bob.Executor など）越しの呼び出しは止まらない。interface に Begin を足して呼ばない。
         - pattern: ^(sql\.(DB|Conn)\.(Begin|BeginTx)|bob\.(DB|Conn)\.(Begin|BeginTx|RunInTx))$
           msg: D1 はトランザクションを使えない。1文にまとめるか、トリガーで原子性を持たせる。
         # 生成モデルの関連の挿入（InsertRegistrations・AttachEvent など）は複数の文を順に流すだけで、
