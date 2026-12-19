@@ -5,3 +5,16 @@ version: "2"
 formatters:
   enable:
     - gofmt
+
+linters:
+  enable:
+    - forbidigo
+  settings:
+    forbidigo:
+      # 変数名ではなく型で照合する。v2 のキーは analyze-types（ハイフン）。analyze_types は黙って無視される。
+      analyze-types: true
+      forbid:
+        # D1 の database/sql ドライバ（workers-go）はトランザクションを持たない（BeginTx は常にエラー）。
+        # テストの土台（modernc の SQLite）では動いてしまい、本番でしか分からないので lint で止める。
+        - pattern: ^(sql\.(DB|Conn)\.(Begin|BeginTx)|bob\.(DB|Conn)\.(Begin|BeginTx|RunInTx))$
+          msg: D1 はトランザクションを使えない。1文にまとめるか、トリガーで原子性を持たせる。
