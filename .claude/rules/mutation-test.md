@@ -18,11 +18,10 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 
 ## 走らせ方
 
-- 手元で全体: `mise run mutation`。変えたファイルだけ: `mise run mutation-changed`（基準は `BASE_SHA`、無ければ `origin/main` との分岐点）
+- 変えたファイルだけ: `mise run mutation-changed`（基準は `BASE_SHA`、無ければ `origin/main` との分岐点）。全体は `mise run mutation`。手元で流してよい範囲と、流した後の片付けはスキル `disk-cleanup` に従う
 - 報告の形式は `GOMU_OUTPUT` で選ぶ（`console`・`json`・`html`。既定は `console`）。例: `GOMU_OUTPUT=html mise run mutation-changed`
 - 報告（`mutation-report.*`）と履歴（`.gomu_history.json`）は実行した `backend/` にでき、Git では無視する
 - `mutation-report.json` の件数は `statistics`（`killed`・`survived`・`notViable`・`mutationScore`）を読む。v0.3.0 では最上位の `killedMutants` が 0 のままになる
-- 全体は 2000 を超える変異があり、手元で 30〜40 分かかる。ふだんは `mutation-changed` を使う
 
 ## CI
 
