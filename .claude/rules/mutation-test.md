@@ -40,7 +40,7 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
   - Details（たたむ）: Files・Mutants・Killed・Survived・Timed out・Not viable を diff の枠で。よくなった行は `+`、悪くなった行は `-`
   - ファイルごとの Mutation Score・差・Survived（main との差）。ファイル名は PR の head の blob へのリンク
   - Surviving mutants: 生き残った変異の短い説明と、何をすればよいか（テストを足す、または「生き残りの扱い」に従い「受け入れた生き残り」に載せる。どちらも PR の head の blob へのリンク）。表は「場所（行へのリンク）・テストが落ちなかった書き換え（何を何にしたか）・その行のソース」。上位 10 件を見せ、残りは「ほか M 件」でたたむ。main より増えた分に 🆕 を付ける
-  - 末尾の注記: main の基準の出どころ、`Reported by gomu` と目印
+  - 末尾の注記: main の基準の日付と commit、timed out があればその件数と score への数え方、`Reported by gomu` と目印
 - 書き換えの文は gomu の `original`・`mutated`・`type` から組み立て、行のソースは checkout した Go のファイルから読む（gomu v0.3.0 の報告には関数名も前後のソースも入らない）
 - 差は main の基準との比べ。基準は main の週次（または手動）の全体の実行のうち成功した最新のものの `mutation-report-full` で、PR で流したファイルだけを比べる。基準は最大 1 週間古いので、差は目安として読む。基準が取れないとき（全体の実行が無い・artifact の期限切れ）は差を `-` にし、その旨を書く
 - 🆕 は、行番号が main とずれるので、ファイル・種類・書き換えの組で数えて main より多い分とする（目安）

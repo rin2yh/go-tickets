@@ -227,7 +227,8 @@ jq -n -r \
            ""
          end),
         (if $base == null then "main の基準（週次の全体の実行の結果）が取れないので、差は出さない。"
-         else "main は \(if $base_date == "" then "" else "\($base_date) の" end)全体の実行の結果で、PR で流したファイルだけを比べる（最大 1 週間古い）。🆕 はファイル・種類・書き換えの組で main より増えた分（目安）。" end),
+         else "main は最新の全体の実行（\(if $base_date == "" then "" else "\($base_date)、" end)\(if $base_sha == "" then "commit 不明" else $base_sha | short end)）の結果で、PR で流したファイルだけを比べる（最大 1 週間古い）。🆕 はファイル・種類・書き換えの組で main より増えた分（目安）。" end),
+        (if $c.timedOut > 0 then "Timed out の \($c.timedOut) 件は、gomu と同じく殺せなかった側に数えて score を出す。CI は手元より遅いので、手元では殺せる変異がここに入り、score が手元より低く出ることがある。" else empty end),
         "",
         $footer
       ]
