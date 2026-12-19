@@ -15,7 +15,7 @@ import {
 import { toLocal, toUTC } from "../../../shared/lib/datetime";
 import type { PublishBlocker } from "./save-button";
 
-export interface BasicForm {
+interface BasicForm {
   name: string;
   description: string;
   startsAt: string;
