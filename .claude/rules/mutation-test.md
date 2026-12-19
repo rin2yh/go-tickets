@@ -2,6 +2,8 @@
 paths:
   - "backend/**/*.go"
   - ".gomuignore"
+  - ".github/workflows/mutation.yml"
+  - "scripts/mutation-comment.sh"
 ---
 
 # 変異テスト（gomu）のルール
@@ -28,6 +30,17 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 - PR: backend を変えた PR で、変えたファイルだけを流す。score が低くても、gomu が失敗しても PR は落とさない。`mutation-report.json` を artifact（`mutation-report-changed`）に残す
 - 週次（月曜 03:17 JST）と手動（workflow_dispatch）: 全体を流し、`mutation-report.json` を artifact（`mutation-report-full`）に残す
 - 閾値は置かない。score は週次の結果で推移を見る
+
+## PR のコメント
+
+- PR では、`comment` の job が結果を PR のコメントに載せる。本文は `scripts/mutation-comment.sh` が `mutation-report.json` から作る
+- コメントは PR に 1 つだけ。本文の先頭の目印 `<!-- mutation-report -->` で github-actions[bot] のコメントを探し、あれば更新する。目印を変えると古いコメントが残る
+- 載せるもの: 流したファイルの数、score・killed・survived・not viable、ファイルごとの score、生き残った変異（ファイル・行・種類・変異の前後）。生き残りは上位 20 件までで、残りは「ほか M 件」とし、全件は artifact に任せる
+- 差（`+/-`）は main の基準との比べ。基準は main の週次（または手動）の全体の実行のうち成功した最新のものの `mutation-report-full` で、PR で流したファイルだけを比べる。基準が取れないとき（まだ全体の実行が無い・artifact の期限切れ）は差を出さず、その旨を書く。基準は最大 1 週間古いので、差は目安として読む
+- 対象のファイルが無い PR（テストだけを変えた PR など）は、コメントを新しく出さない。前の push で出したコメントがあれば「対象なし」に書き換える。gomu が報告を書く前に失敗したときは、その旨と実行のリンクを出す
+- gomu は PR のコードを動かすので、`changed` の job には読み取りの権限しか与えない。コメントを書く `comment` の job は PR のテストを動かさず（checkout は `scripts/mutation-comment.sh` だけ）、`actions: read`・`contents: read`・`pull-requests: write` だけを持つ
+- fork からの PR はトークンが読み取りだけになるので、`comment` の job を飛ばす。`pull_request_target` と秘密は使わない
+- 本文を手元で確かめるときは `scripts/mutation-comment.sh backend/mutation-report.json` を流す（2 つ目の引数に main の報告を渡すと差も出る）
 
 ## 生き残りの扱い
 
