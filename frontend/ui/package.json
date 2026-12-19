@@ -16,7 +16,8 @@
   },
   "scripts": {
     "lint": "oxlint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
@@ -32,6 +33,7 @@
     "jsdom": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "typescript": "7.0.2",
     "vitest": "catalog:"
   },
   "peerDependencies": {

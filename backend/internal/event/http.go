@@ -1,7 +1,6 @@
 package event
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -47,14 +46,7 @@ func (h *Handler) Event(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item, err := h.queries.Event(r.Context(), id)
-	switch {
-	case err == nil:
-		httpx.WriteJSON(w, http.StatusOK, item)
-	case errors.Is(err, sql.ErrNoRows):
-		httpx.WriteError(w, http.StatusNotFound, "not_found")
-	default:
-		httpx.WriteError(w, http.StatusInternalServerError, "database_error")
-	}
+	writeEvent(w, item, err)
 }
 
 func (h *Handler) AdminEvent(w http.ResponseWriter, r *http.Request) {
@@ -63,11 +55,17 @@ func (h *Handler) AdminEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item, err := h.queries.AdminEvent(r.Context(), id)
-	if err == nil {
+	writeEvent(w, item, err)
+}
+
+// writeEvent は、イベントの詳細の読み取りの結果を返す。
+func writeEvent(w http.ResponseWriter, item Event, err error) {
+	switch {
+	case err == nil:
 		httpx.WriteJSON(w, http.StatusOK, item)
-	} else if errors.Is(err, sql.ErrNoRows) {
+	case errors.Is(err, ErrNotFound):
 		httpx.WriteError(w, http.StatusNotFound, "not_found")
-	} else {
+	default:
 		httpx.WriteError(w, http.StatusInternalServerError, "database_error")
 	}
 }
@@ -82,13 +80,13 @@ func (h *Handler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, code)
 		return
 	}
-	if input.PublicationStatus == "published" && validatePublished(input) != "" {
-		httpx.WriteError(w, http.StatusBadRequest, validatePublished(input))
-		return
-	}
-	// 作成したばかりのイベントには券種がないため、公開では作れない。
-	if input.PublicationStatus == "published" {
-		httpx.WriteError(w, http.StatusBadRequest, "ticket_types_required")
+	// 作成したばかりのイベントには券種がないため、公開では作れない。公開に要る項目の誤りを先に返す。
+	if input.PublicationStatus == StatusPublished {
+		code := validatePublished(input)
+		if code == "" {
+			code = "ticket_types_required"
+		}
+		httpx.WriteError(w, http.StatusBadRequest, code)
 		return
 	}
 	id, err := h.commands.CreateEvent(r.Context(), input)
@@ -113,18 +111,17 @@ func (h *Handler) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, code)
 		return
 	}
-	if input.PublicationStatus == "published" && validatePublished(input) != "" {
-		httpx.WriteError(w, http.StatusBadRequest, validatePublished(input))
+	if input.PublicationStatus == StatusPublished {
+		if code := validatePublished(input); code != "" {
+			httpx.WriteError(w, http.StatusBadRequest, code)
+			return
+		}
+	}
+	if err := h.commands.UpdateEvent(r.Context(), id, input); err != nil {
+		writeEventError(w, err)
 		return
 	}
-	err := h.commands.UpdateEvent(r.Context(), id, input)
-	if errors.Is(err, ErrNotFound) {
-		httpx.WriteError(w, http.StatusNotFound, "not_found")
-	} else if err != nil {
-		writeEventError(w, err)
-	} else {
-		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "updated"})
-	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "updated"})
 }
 
 func (h *Handler) DeleteEvent(w http.ResponseWriter, r *http.Request) {
@@ -165,9 +162,9 @@ func (b eventBody) input() (EventInput, string) {
 	}
 	status := b.PublicationStatus
 	if status == "" {
-		status = "draft"
+		status = StatusDraft
 	}
-	if status != "draft" && status != "published" {
+	if status != StatusDraft && status != StatusPublished {
 		return EventInput{}, "invalid_publication_status"
 	}
 	if !validTimestamp(b.StartsAt) {
@@ -208,26 +205,25 @@ func validTimestamp(value *string) bool {
 	parsed, err := time.Parse(time.RFC3339, *value)
 	return err == nil && parsed.Location() == time.UTC && strings.HasSuffix(*value, "Z")
 }
+
+// validatePublished は、公開に要る項目の誤りのコードを返す。名前の空と開始・終了の前後は、
+// 先に eventBody.input が拒んでいる。
 func validatePublished(input EventInput) string {
-	if input.Name == "" {
-		return "invalid_name"
-	}
 	if strings.TrimSpace(input.Description) == "" {
 		return "description_required"
 	}
 	if input.StartsAt == nil || input.EndsAt == nil {
 		return "event_datetime_required"
 	}
-	if !before(*input.StartsAt, *input.EndsAt) {
-		return "invalid_event_period"
-	}
 	return ""
 }
+
 func before(left, right string) bool {
 	a, _ := time.Parse(time.RFC3339Nano, left)
 	b, _ := time.Parse(time.RFC3339Nano, right)
 	return a.Before(b)
 }
+
 func writeEventError(w http.ResponseWriter, err error) {
 	if errors.Is(err, ErrNotFound) {
 		httpx.WriteError(w, http.StatusNotFound, "not_found")

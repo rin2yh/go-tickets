@@ -1,0 +1,23 @@
+# bob の生成モデルの設定。go generate（mise run generate-go）で、generate.go から backend を起点に動かす。
+# 入力は migrations/*.sql で、DB に繋がずにスキーマを読む。全テーブルを生成する。
+sql:
+  dialect: sqlite
+  pattern: migrations/*.sql
+
+plugins:
+  models:
+    pkgname: dbmodel
+    destination: internal/dbmodel
+  # 使わない。テーブルや列の情報は生成モデルから引ける。
+  dbinfo:
+    disabled: true
+  # テストのデータは internal/test/store の SQL で入れていて、factory は使わない。
+  factory:
+    disabled: true
+  # 生成される dberrors は modernc のエラー型を errors.As で判定する。D1 のエラーは JS から来る文字列で一致せず、
+  # modernc を wasm に引き込むので使わない（#220 の決定事項。トリガーのエラーの整理は #221）。
+  dberrors:
+    disabled: true
+
+# 生成されるテストは DB に繋いで動かす前提で、ここでは使わない。
+no_tests: true

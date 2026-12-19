@@ -2,7 +2,6 @@ package event_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -72,7 +71,7 @@ func TestHandlerAdminEvent(t *testing.T) {
 	type want struct{ status int }
 	testx.NewTable[input, want](t,
 		testx.NewCase("returns draft", input{query: queryReturning(event.Event{ID: 2, Name: "Draft"}, nil, nil), id: "2"}, want{status: http.StatusOK}),
-		testx.NewCase("not found", input{query: queryReturning(event.Event{}, nil, sql.ErrNoRows), id: "2"}, want{status: http.StatusNotFound}),
+		testx.NewCase("not found", input{query: queryReturning(event.Event{}, nil, event.ErrNotFound), id: "2"}, want{status: http.StatusNotFound}),
 		testx.NewCase("database failure", input{query: queryReturning(event.Event{}, nil, errors.New("db")), id: "2"}, want{status: http.StatusInternalServerError}),
 		testx.NewCase("invalid id", input{query: &event.QueryMock{}, id: "bad"}, want{status: http.StatusBadRequest}),
 	).Run(func(t *testing.T, in input, want want) {
@@ -97,7 +96,7 @@ func TestHandlerEvent(t *testing.T) {
 	type want struct{ status int }
 	testx.NewTable[input, want](t,
 		testx.NewCase("invalid id", input{id: "0"}, want{status: http.StatusBadRequest}),
-		testx.NewCase("not found", input{id: "1", err: sql.ErrNoRows}, want{status: http.StatusNotFound}),
+		testx.NewCase("not found", input{id: "1", err: event.ErrNotFound}, want{status: http.StatusNotFound}),
 		testx.NewCase("database error", input{id: "1", err: errors.New("db")}, want{status: http.StatusInternalServerError}),
 	).Run(func(t *testing.T, in input, want want) {
 		r := httptest.NewRequest(http.MethodGet, "/events/"+in.id, nil)
@@ -272,9 +271,9 @@ func TestHandlerErrorCodes(t *testing.T) {
 	testx.NewTable[input, want](t,
 		testx.NewCase("public list database error", input{(*event.Handler).Events, errors.New("db")}, want{http.StatusInternalServerError, "database_error"}),
 		testx.NewCase("admin list database error", input{(*event.Handler).AdminEvents, errors.New("db")}, want{http.StatusInternalServerError, "database_error"}),
-		testx.NewCase("public detail not found", input{(*event.Handler).Event, sql.ErrNoRows}, want{http.StatusNotFound, "not_found"}),
+		testx.NewCase("public detail not found", input{(*event.Handler).Event, event.ErrNotFound}, want{http.StatusNotFound, "not_found"}),
 		testx.NewCase("public detail database error", input{(*event.Handler).Event, errors.New("db")}, want{http.StatusInternalServerError, "database_error"}),
-		testx.NewCase("admin detail not found", input{(*event.Handler).AdminEvent, sql.ErrNoRows}, want{http.StatusNotFound, "not_found"}),
+		testx.NewCase("admin detail not found", input{(*event.Handler).AdminEvent, event.ErrNotFound}, want{http.StatusNotFound, "not_found"}),
 		testx.NewCase("admin detail database error", input{(*event.Handler).AdminEvent, errors.New("db")}, want{http.StatusInternalServerError, "database_error"}),
 	).Run(func(t *testing.T, in input, want want) {
 		r := httptest.NewRequest(http.MethodGet, "/events/1", nil)

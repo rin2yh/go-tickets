@@ -8,7 +8,7 @@ import (
 
 func (s SQLCommand) CreateEvent(ctx context.Context, input EventInput) (int64, error) {
 	if input.PublicationStatus == "" {
-		input.PublicationStatus = "draft"
+		input.PublicationStatus = StatusDraft
 	}
 	result, err := s.DB.ExecContext(ctx, `INSERT INTO events(name, description, starts_at, ends_at, venue_name, venue_address, publication_status) VALUES (?, ?, ?, ?, ?, ?, ?)`, input.Name, input.Description, input.StartsAt, input.EndsAt, input.VenueName, input.VenueAddress, input.PublicationStatus)
 	if err != nil {
@@ -19,7 +19,7 @@ func (s SQLCommand) CreateEvent(ctx context.Context, input EventInput) (int64, e
 
 func (s SQLCommand) UpdateEvent(ctx context.Context, id int64, input EventInput) error {
 	if input.PublicationStatus == "" {
-		input.PublicationStatus = "draft"
+		input.PublicationStatus = StatusDraft
 	}
 	result, err := s.DB.ExecContext(ctx, `UPDATE events SET name = ?, description = ?, starts_at = ?, ends_at = ?, venue_name = ?, venue_address = ?, publication_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, input.Name, input.Description, input.StartsAt, input.EndsAt, input.VenueName, input.VenueAddress, input.PublicationStatus, id)
 	if err != nil {
