@@ -66,7 +66,7 @@ func TestSQLFailures(t *testing.T) {
 		if _, err := db.Exec(in.setup); err != nil {
 			t.Fatal(err)
 		}
-		if err := in.call(db); sqlErrorKind(err) != errDatabase {
+		if err := in.call(db); !errors.Is(sqlErrorKind(err), errDatabase) {
 			t.Fatalf("error = %v; want a database error", err)
 		}
 	})

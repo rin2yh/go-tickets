@@ -43,7 +43,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	clerkUsers := clerkuser.NewClient(&clerk.ClientConfig{BackendConfig: clerk.BackendConfig{Key: &clerkSecret, HTTPClient: client}})
+	clerkUsers := clerkuser.NewClient(&clerk.ClientConfig{Key: &clerkSecret, HTTPClient: client})
 	profiles := profile.NewStore(clerkUsers, db)
 	handler := ticket.NewHandler(ticket.SQLQuery{DB: db}, ticket.SQLCommand{DB: db}, profiles)
 	profileHandler := profile.NewHandler(profiles)

@@ -263,8 +263,8 @@ func TestWrapChecksSessionClaims(t *testing.T) {
 	}
 	validClaims := func(subject, party string) *clerk.SessionClaims {
 		return &clerk.SessionClaims{
-			RegisteredClaims: clerk.RegisteredClaims{Subject: subject},
-			Claims:           clerk.Claims{AuthorizedParty: party},
+			Subject:         subject,
+			AuthorizedParty: party,
 		}
 	}
 	testx.NewTable[input, want](t,
