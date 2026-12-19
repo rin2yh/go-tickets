@@ -8,8 +8,8 @@ export type {
 } from "./model/check-in";
 export {
   CHECK_IN_PAGE_SIZE,
-  buildCheckInsQueryOptions,
-  checkInsQueryKey,
+  checkInsQueryOptions,
+  checkInsKey,
   resolveCheckInToken,
   updateCheckIn,
 } from "./api/check-in";

@@ -7,7 +7,7 @@ import {
   CardTitle,
 } from "@go-tickets/ui/components/card";
 
-export function Home() {
+export function HomePage() {
   return (
     <main className="mx-auto w-full max-w-[1120px] px-4 py-8 md:px-6 md:py-[34px] md:pb-[72px]">
       <div className="mb-6 flex items-center justify-between gap-5">

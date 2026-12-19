@@ -1,1 +1,1 @@
-export { BasicInformation } from "./ui/event-basic";
+export { EventBasicPage } from "./ui/event-basic";

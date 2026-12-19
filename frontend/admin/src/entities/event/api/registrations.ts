@@ -10,7 +10,7 @@ interface RegistrationPage {
   capacity: number;
 }
 
-export function buildRegistrationsQueryOptions(
+export function registrationsQueryOptions(
   eventId: string,
   status: "active" | "cancelled",
   ticket: string,

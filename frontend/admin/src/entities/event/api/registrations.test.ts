@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { buildRegistrationsQueryOptions } from "./registrations";
+import { registrationsQueryOptions } from "./registrations";
 
-const execute = (options: ReturnType<typeof buildRegistrationsQueryOptions>) =>
+const execute = (options: ReturnType<typeof registrationsQueryOptions>) =>
   new QueryClient({ defaultOptions: { queries: { retry: false } } }).fetchQuery(options);
 
-const query = () =>
-  execute(buildRegistrationsQueryOptions("42", "active", "", 1, async () => "token"));
+const query = () => execute(registrationsQueryOptions("42", "active", "", 1, async () => "token"));
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -34,15 +33,9 @@ describe("registration query", () => {
   });
 
   it("surfaces token retrieval failures", async () => {
-    const queryWithRejectedToken = buildRegistrationsQueryOptions(
-      "42",
-      "active",
-      "",
-      1,
-      async () => {
-        throw new Error("token unavailable");
-      },
-    );
+    const queryWithRejectedToken = registrationsQueryOptions("42", "active", "", 1, async () => {
+      throw new Error("token unavailable");
+    });
 
     await expect(execute(queryWithRejectedToken)).rejects.toThrow(
       "通信に失敗しました。接続を確かめて、もう一度お試しください",

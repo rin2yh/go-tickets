@@ -1,1 +1,1 @@
-export { Events } from "./ui/event-create";
+export { EventCreatePage } from "./ui/event-create";

@@ -6,7 +6,9 @@ paths:
 # Admin の依存境界
 
 - `main.tsx`・`routes/` はアプリの初期化と構成を担う。`app/` は独立した責務が必要な場合のみ使う。
-- `pages/<slice>/` に画面の構成・取得状態の表示・画面固有のフォーム状態と Mutation を置く。
+- `pages/<slice>/` に画面の構成・取得状態の表示・画面固有のフォーム状態と Mutation を置く。UI でない画面固有の関数は `pages/<slice>/model/` に置く。
+- `pages/<slice>/` が公開する画面の部品は、slice 名をパスカルケースにして `Page` を付ける（`event-list` → `EventListPage`）。子のルートを包むレイアウトは `Layout` を付ける（`EventDetailLayout`）。
+- Query の定義は `xxxQueryOptions`、キーは `xxxKey` の関数にする。invalidate や remove で使うキーは entities からキーの関数を出し、`xxxQueryOptions(...).queryKey` で取り出さない。
 - `entities/event/` にイベント・チケット・参加者のモデル、API、Query 定義、イベントコンテキストを置く。
 - `entities/check-in/` にチェックイン（受付）のモデル、API、Query 定義を置く。
 - 認証トークンの取得関数は API の呼び出し元から渡す。

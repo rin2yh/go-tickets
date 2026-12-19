@@ -1,1 +1,1 @@
-export { CheckIn } from "./ui/check-in";
+export { CheckInPage } from "./ui/check-in";

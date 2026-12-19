@@ -1,1 +1,1 @@
-export { Registrations } from "./ui/event-registrations";
+export { EventRegistrationsPage } from "./ui/event-registrations";

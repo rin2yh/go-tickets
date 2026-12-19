@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { CheckIn } from "../pages/check-in";
+import { CheckInPage } from "../pages/check-in";
 
 export const Route = createFileRoute("/check-in")({
   // oxlint-disable-next-line no-restricted-types
@@ -21,7 +21,7 @@ function CheckInRoute() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   return (
-    <CheckIn
+    <CheckInPage
       eventId={search.event ?? ""}
       q={search.q ?? ""}
       page={search.page ?? 1}
