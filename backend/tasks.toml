@@ -17,6 +17,14 @@ hide = true
 dir = "backend"
 run = "golangci-lint run ./..."
 
+[lint-go-wasm]
+description = "Lint the js/wasm Worker entry points with golangci-lint"
+hide = true
+dir = "backend"
+# cmd/* の main.go は js && wasm のときだけビルドされ、lint-go（手元の GOOS）では読まれない。
+env = { GOOS = "js", GOARCH = "wasm" }
+run = "golangci-lint run ./cmd/..."
+
 [lint-architecture]
 description = "Check Go package dependency rules"
 hide = true
