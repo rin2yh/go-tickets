@@ -277,3 +277,45 @@ describe("チケット種別の削除", () => {
     );
   });
 });
+
+describe("チケット種別の追加", () => {
+  it("受付期間つきで作成し、フォームを空に戻す。再取得に失敗したら警告を出す", async () => {
+    let eventRequests = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      if (input === "/api/admin/events/42") {
+        eventRequests += 1;
+        // 作成後の再取得だけを失敗させる。
+        return eventRequests === 1 ? Response.json(event) : new Response(null, { status: 500 });
+      }
+      if (input === "/api/events/42/ticket-types")
+        return Response.json({ id: 10 }, { status: 201 });
+      throw new Error(`Unexpected request: ${input}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await renderEventPage("/events/42/tickets");
+
+    fireEvent.change(await screen.findByLabelText("種別名", { selector: "#new-ticket-name" }), {
+      target: { value: "一般" },
+    });
+    fireEvent.change(control("new-ticket-capacity"), { target: { value: "30" } });
+    fireEvent.change(control("new-ticket-starts"), { target: { value: "2026-11-01T09:00" } });
+    fireEvent.change(control("new-ticket-ends"), { target: { value: "2026-11-02T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "種別を作成" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "変更は保存されましたが、最新情報を再取得できませんでした。",
+    );
+    expect(screen.getByRole("status").textContent).toContain("変更を保存しました。");
+    const post = fetchMock.mock.calls.find(([input]) => input === "/api/events/42/ticket-types");
+    expect(post?.[1]?.method).toBe("POST");
+    const body = JSON.parse(String(post?.[1]?.body));
+    expect(body).toMatchObject({ name: "一般", capacity: 30 });
+    // 入力は JST として読み、UTC で送る。
+    expect(new Date(body.registration_starts_at).toISOString()).toBe("2026-11-01T00:00:00.000Z");
+    expect(new Date(body.registration_ends_at).toISOString()).toBe("2026-11-02T00:00:00.000Z");
+    expect(inputValue(control("new-ticket-name"))).toBe("");
+    expect(inputValue(control("new-ticket-capacity"))).toBe("0");
+    expect(inputValue(control("new-ticket-starts"))).toBe("");
+    expect(inputValue(control("new-ticket-ends"))).toBe("");
+  });
+});
