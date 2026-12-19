@@ -1,3 +1,8 @@
+---
+paths:
+  - "frontend/public/**"
+---
+
 # Public フロントエンドの依存境界
 
 - `src/pages/` は Astro のファイルベースルーティング専用とし、URL、`SiteLayout`、静的なページ構成と React Island の配置を扱う。
