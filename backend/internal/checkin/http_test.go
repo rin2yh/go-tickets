@@ -1,6 +1,7 @@
 package checkin_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -207,4 +208,52 @@ func TestHandlerResponseFields(t *testing.T) {
 			t.Fatalf("response = %d %s; want %s", w.Code, got, want.body)
 		}
 	})
+}
+
+func TestCheckInHandlerRecordsTheMethod(t *testing.T) {
+	type input struct{ body string }
+	type want struct {
+		status int
+		method string
+		error  string
+	}
+	testx.NewTable[input, want](t,
+		testx.NewCase("no body keeps name search", input{""}, want{http.StatusOK, checkin.MethodName, ""}),
+		testx.NewCase("empty object keeps name search", input{`{}`}, want{http.StatusOK, checkin.MethodName, ""}),
+		testx.NewCase("name search", input{`{"method":"name"}`}, want{http.StatusOK, checkin.MethodName, ""}),
+		testx.NewCase("QR", input{`{"method":"qr"}`}, want{http.StatusOK, checkin.MethodQR, ""}),
+		testx.NewCase("unknown method", input{`{"method":"face"}`}, want{http.StatusBadRequest, "", "invalid_method"}),
+		testx.NewCase("method sorted after both known methods", input{`{"method":"zzz"}`}, want{http.StatusBadRequest, "", "invalid_method"}),
+		testx.NewCase("body of exactly 4096 bytes", input{paddedJSON(`{"method":"qr","pad":"`, 4096)}, want{http.StatusOK, checkin.MethodQR, ""}),
+		testx.NewCase("body of 4097 bytes", input{paddedJSON(`{"method":"qr","pad":"`, 4097)}, want{http.StatusBadRequest, "", "invalid_request"}),
+		testx.NewCase("invalid body", input{`{`}, want{http.StatusBadRequest, "", "invalid_request"}),
+	).Run(func(t *testing.T, in input, want want) {
+		db, mux := sqlMux(t)
+		r := httptest.NewRequest(http.MethodPut, "/api/admin/events/1/registrations/1/check-in", bytes.NewBufferString(in.body))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, asUser(r, "admin"))
+		var body struct {
+			Error string `json:"error"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != want.status || body.Error != want.error {
+			t.Fatalf("response = %d %s; want %d %q", w.Code, w.Body.String(), want.status, want.error)
+		}
+		var method string
+		err := db.QueryRow(`SELECT method FROM check_ins WHERE registration_id = 1`).Scan(&method)
+		if want.method == "" {
+			if !errors.Is(err, sql.ErrNoRows) {
+				t.Fatalf("check_ins method = %q, %v; want no row", method, err)
+			}
+			return
+		}
+		if err != nil || method != want.method {
+			t.Fatalf("check_ins method = %q, %v; want %q", method, err, want.method)
+		}
+	})
+}
+
+// paddedJSON は、head に続けて詰め物の文字列を置き、ちょうど n バイトの JSON にする。head は文字列の値を開いたところで終える。
+func paddedJSON(head string, n int) string {
+	const tail = `"}`
+	return head + strings.Repeat("a", n-len(head)-len(tail)) + tail
 }
