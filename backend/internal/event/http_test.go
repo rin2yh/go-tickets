@@ -148,8 +148,8 @@ func TestCreateEventValidationAndErrors(t *testing.T) {
 		testx.NewCase("invalid datetime", input{body: `{"name":"Event","starts_at":"tomorrow"}`}, want{status: http.StatusBadRequest}),
 		testx.NewCase("non UTC datetime", input{body: `{"name":"Event","starts_at":"2027-01-01T00:00:00+09:00"}`}, want{status: http.StatusBadRequest}),
 		testx.NewCase("published event without start", input{body: `{"name":"Event","description":"Details","publication_status":"published","ends_at":"2027-01-02T00:00:00Z"}`}, want{status: http.StatusBadRequest}),
-		testx.NewCase("event incomplete", input{body: `{"name":"Event"}`, commandErr: errors.New("event_incomplete")}, want{status: http.StatusBadRequest}),
-		testx.NewCase("registration period missing", input{body: `{"name":"Event"}`, commandErr: errors.New("invalid_registration_period")}, want{status: http.StatusBadRequest}),
+		testx.NewCase("event incomplete", input{body: `{"name":"Event"}`, commandErr: event.ErrIncomplete}, want{status: http.StatusBadRequest}),
+		testx.NewCase("registration period missing", input{body: `{"name":"Event"}`, commandErr: event.ErrInvalidRegistrationPeriod}, want{status: http.StatusBadRequest}),
 		testx.NewCase("unexpected command error", input{body: `{"name":"Event"}`, commandErr: errors.New("db")}, want{status: http.StatusInternalServerError}),
 	).Run(func(t *testing.T, in input, want want) {
 		r := httptest.NewRequest(http.MethodPost, "/events", strings.NewReader(in.body))
@@ -382,11 +382,11 @@ func TestHandlerWriteErrorCodes(t *testing.T) {
 	}
 	testx.NewTable[input, want](t,
 		testx.NewCase("create not found", input{err: event.ErrNotFound}, want{http.StatusNotFound, "not_found"}),
-		testx.NewCase("create event incomplete", input{err: errors.New("CHECK constraint failed: event_incomplete")}, want{http.StatusBadRequest, "event_incomplete"}),
-		testx.NewCase("create registration period missing", input{err: errors.New("invalid_registration_period")}, want{http.StatusBadRequest, "ticket_registration_period_required"}),
+		testx.NewCase("create event incomplete", input{err: event.ErrIncomplete}, want{http.StatusBadRequest, "event_incomplete"}),
+		testx.NewCase("create registration period missing", input{err: event.ErrInvalidRegistrationPeriod}, want{http.StatusBadRequest, "ticket_registration_period_required"}),
 		testx.NewCase("create database error", input{err: errors.New("db")}, want{http.StatusInternalServerError, "database_error"}),
 		testx.NewCase("update not found", input{update: true, err: event.ErrNotFound}, want{http.StatusNotFound, "not_found"}),
-		testx.NewCase("update ticket types required", input{update: true, err: errors.New("ticket_types_required")}, want{http.StatusBadRequest, "ticket_types_required"}),
+		testx.NewCase("update ticket types required", input{update: true, err: event.ErrTicketTypesRequired}, want{http.StatusBadRequest, "ticket_types_required"}),
 	).Run(func(t *testing.T, in input, want want) {
 		h := event.NewHandler(&event.QueryMock{}, commandReturning(in.err))
 		w := httptest.NewRecorder()

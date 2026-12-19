@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"strings"
 )
 
 // 公開状態。events.publication_status の値。
@@ -16,7 +18,35 @@ var (
 	ErrNotFound         = errors.New("event_not_found")
 	ErrPublished        = errors.New("event_published")
 	ErrHasRegistrations = errors.New("has_registrations")
+	// ErrIncomplete は、メッセージに event_incomplete を含む誤り。いまのスキーマにこのメッセージを出すトリガー・制約は無い。
+	ErrIncomplete = errors.New("event_incomplete")
+	// 公開への更新で、トリガーが拒んだもの。
+	ErrTicketTypesRequired       = errors.New("ticket_types_required")
+	ErrInvalidRegistrationPeriod = errors.New("invalid_registration_period")
 )
+
+// dbErrors は、トリガーの RAISE(ABORT, '<メッセージ>') のメッセージを Err に対応させる。
+// D1 と modernc の SQLite はどちらもエラーの文にメッセージを含めるので、文字列で照らす。
+var dbErrors = []struct {
+	message string
+	err     error
+}{
+	{"event_published", ErrPublished},
+	{"has_registrations", ErrHasRegistrations},
+	{"event_incomplete", ErrIncomplete},
+	{"ticket_types_required", ErrTicketTypesRequired},
+	{"invalid_registration_period", ErrInvalidRegistrationPeriod},
+}
+
+// dbError は、DB の誤りを dbErrors の Err に変える。表に無い誤りは op を前に付けて包む。
+func dbError(op string, err error) error {
+	for _, known := range dbErrors {
+		if strings.Contains(err.Error(), known.message) {
+			return known.err
+		}
+	}
+	return fmt.Errorf("%s: %w", op, err)
+}
 
 type TicketType struct {
 	ID                   int64   `json:"id"`
