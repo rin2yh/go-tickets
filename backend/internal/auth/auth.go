@@ -69,7 +69,8 @@ func New(secretKey string, authorizedParties []string, client *http.Client, cler
 	return &Authenticator{verify: verify, authorizedParty: parties}, nil
 }
 
-// Wrap protects API requests while leaving the health endpoint public.
+// Wrap protects API requests while leaving these GET requests public: /health,
+// /api/auth/config, /api/events and /api/events/{id}.
 func (a *Authenticator) Wrap(next http.Handler) http.Handler {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isPublicRead(r) {
@@ -106,8 +107,8 @@ func (a *Authenticator) hasAuthorizedParty(party string) bool {
 	return ok
 }
 
-// IsAdmin reports whether the Clerk user ID is present in the administrators table.
-func IsAdmin(ctx context.Context, db *sql.DB, userID string) (bool, error) {
+// isAdmin reports whether the Clerk user ID is present in the administrators table.
+func isAdmin(ctx context.Context, db *sql.DB, userID string) (bool, error) {
 	var admin bool
 	err := db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM administrators WHERE clerk_user_id = ?)", userID).Scan(&admin)
 	return admin, err
@@ -134,7 +135,7 @@ func Authenticated(next http.Handler) http.Handler {
 func AdminOnly(db *sql.DB) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			admin, err := IsAdmin(r.Context(), db, httpx.UserID(r))
+			admin, err := isAdmin(r.Context(), db, httpx.UserID(r))
 			if err != nil {
 				httpx.WriteError(w, http.StatusInternalServerError, "database_error")
 				return

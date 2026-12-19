@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -45,9 +46,6 @@ func (s *Store) Name(ctx context.Context, userID string) (string, error) {
 			return "", err
 		}
 	}
-	if metadata == nil {
-		metadata = map[string]any{}
-	}
 	name, _ := metadata[metadataKey].(string)
 	name = strings.TrimSpace(name)
 	if name != "" {
@@ -55,7 +53,7 @@ func (s *Store) Name(ctx context.Context, userID string) (string, error) {
 	}
 	// Migrate names saved by the previous D1-only version into Clerk lazily.
 	err = s.db.QueryRowContext(ctx, `SELECT name FROM participant_profiles WHERE user_id=?`, userID).Scan(&name)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
 	if err != nil {
@@ -65,27 +63,27 @@ func (s *Store) Name(ctx context.Context, userID string) (string, error) {
 	if name == "" {
 		return "", nil
 	}
-	encoded, err := json.Marshal(map[string]string{metadataKey: name})
-	if err != nil {
-		return "", err
-	}
-	_, err = s.users.UpdateMetadata(ctx, userID, &clerkuser.UpdateMetadataParams{PublicMetadata: (*json.RawMessage)(&encoded)})
-	if err != nil {
+	if err := s.writeMetadata(ctx, userID, name); err != nil {
 		return "", err
 	}
 	return name, s.syncProjection(ctx, userID, name)
 }
 
 func (s *Store) Save(ctx context.Context, userID, name string) error {
+	if err := s.writeMetadata(ctx, userID, name); err != nil {
+		return err
+	}
+	return s.syncProjection(ctx, userID, name)
+}
+
+// writeMetadata stores the name in the user's Clerk public metadata.
+func (s *Store) writeMetadata(ctx context.Context, userID, name string) error {
 	metadata, err := json.Marshal(map[string]string{metadataKey: name})
 	if err != nil {
 		return err
 	}
 	_, err = s.users.UpdateMetadata(ctx, userID, &clerkuser.UpdateMetadataParams{PublicMetadata: (*json.RawMessage)(&metadata)})
-	if err != nil {
-		return err
-	}
-	return s.syncProjection(ctx, userID, name)
+	return err
 }
 
 func (s *Store) syncProjection(ctx context.Context, userID, name string) error {
@@ -94,11 +92,15 @@ func (s *Store) syncProjection(ctx context.Context, userID, name string) error {
 }
 
 type Handler struct {
-	Store *Store
+	store *Store
 }
 
-func (h Handler) Get(w http.ResponseWriter, r *http.Request) {
-	name, err := h.Store.Name(r.Context(), httpx.UserID(r))
+func NewHandler(store *Store) *Handler {
+	return &Handler{store: store}
+}
+
+func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
+	name, err := h.store.Name(r.Context(), httpx.UserID(r))
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadGateway, "profile_unavailable")
 		return
@@ -106,7 +108,7 @@ func (h Handler) Get(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"name": name})
 }
 
-func (h Handler) Save(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) Save(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name string `json:"name"`
 	}
@@ -119,7 +121,7 @@ func (h Handler) Save(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid_name")
 		return
 	}
-	if err := h.Store.Save(r.Context(), httpx.UserID(r), name); err != nil {
+	if err := h.store.Save(r.Context(), httpx.UserID(r), name); err != nil {
 		httpx.WriteError(w, http.StatusBadGateway, "profile_unavailable")
 		return
 	}
