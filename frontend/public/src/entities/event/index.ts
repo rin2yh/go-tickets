@@ -1,6 +1,5 @@
-export { fetchPublicEvent, fetchPublicEvents } from "./api/public-event";
 export {
-  publicEventKeys,
+  publicEventKey,
   publicEventQueryOptions,
   publicEventsQueryOptions,
 } from "./api/public-event-query";

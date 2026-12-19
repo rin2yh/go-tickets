@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { Badge } from "@go-tickets/ui/components/badge";
 import { Button } from "@go-tickets/ui/components/button";
 import type { MyRegistration } from "../api/registration";
-import { registrationsQueryOptions, useRegistrationMutation } from "../model/registration-query";
+import { registrationsQueryOptions, useRegistrationMutation } from "../api/registration-query";
 import { cancelBlockReason } from "../model/ticket-status";
 import { CheckInQr } from "./check-in-qr";
 import { RegistrationFeedback } from "./registration-feedback";

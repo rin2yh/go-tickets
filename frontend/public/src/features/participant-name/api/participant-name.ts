@@ -1,7 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { NetworkError } from "../../../shared/lib/network";
-
-type TokenGetter = () => Promise<string | null>;
+import { fetchWithToken, type TokenGetter } from "../../../shared/lib/network";
 
 export const participantNameMaxLength = 100;
 
@@ -19,7 +17,6 @@ const formErrorMessages: Record<string, string> = {
 };
 
 const defaultFormError = "参加者名を保存できません";
-const networkFormError = "保存に失敗しました。通信環境を確認して再度お試しください";
 
 // 送信前にクライアント側で確かめる。問題がなければ undefined を返す。
 export function validateParticipantName(name: string): string | undefined {
@@ -38,19 +35,10 @@ function errorFromCode(code?: string) {
 
 export function saveParticipantName(getToken: TokenGetter, name: string) {
   return Result.pipe(
-    Result.try({
-      try: async () => {
-        const token = await getToken();
-        return fetch("/api/profile", {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${token ?? ""}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ name }),
-        });
-      },
-      catch: (error) => new NetworkError(error),
+    fetchWithToken(getToken, defaultFormError, "/api/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
     }),
     Result.andThen((response) => {
       if (!response.ok) {
@@ -72,7 +60,7 @@ export function saveParticipantName(getToken: TokenGetter, name: string) {
           const payload: { name: string } = await response.json();
           return payload.name;
         },
-        catch: (error) => new Error(networkFormError, { cause: error }),
+        catch: (error) => new Error(defaultFormError, { cause: error }),
       });
     }),
   );

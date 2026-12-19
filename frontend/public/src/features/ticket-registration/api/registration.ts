@@ -1,7 +1,5 @@
 import { Result } from "@praha/byethrow";
-import { NetworkError } from "../../../shared/lib/network";
-
-type TokenGetter = () => Promise<string | null>;
+import { fetchWithToken, type TokenGetter } from "../../../shared/lib/network";
 
 export interface MyRegistration {
   ticket_type_id: number;
@@ -12,31 +10,16 @@ export interface MyRegistration {
   checked_in_at: string | null;
 }
 
+const loadFailureMessage = "申込状態を取得できません";
+
+const submitFailureMessages = {
+  register: "チケットを申し込めません",
+  cancel: "申込をキャンセルできません",
+};
+
 export function loadRegistrations(getToken: TokenGetter) {
   return Result.pipe(
-    Result.try({
-      try: () => getToken(),
-      catch: (error) => new Error("申込状態を取得できません", { cause: error }),
-    }),
-    Result.andThen((token) => {
-      if (!token) {
-        return Result.fail(new Error("申込状態を取得できません。ページを再読み込みしてください。"));
-      }
-
-      return fetchRegistrations(token, "申込状態を取得できません");
-    }),
-  );
-}
-
-function fetchRegistrations(token: string, failureMessage: string) {
-  return Result.pipe(
-    Result.try({
-      try: () =>
-        fetch("/api/registrations", {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-      catch: (error) => new NetworkError(error),
-    }),
+    fetchWithToken(getToken, loadFailureMessage, "/api/registrations"),
     Result.andThen((response) => {
       if (!response.ok) {
         return Result.fail(new Error(`申込を取得できません (${response.status})`));
@@ -47,7 +30,7 @@ function fetchRegistrations(token: string, failureMessage: string) {
           const registrations: MyRegistration[] = await response.json();
           return registrations;
         },
-        catch: (error) => new Error(failureMessage, { cause: error }),
+        catch: (error) => new Error(loadFailureMessage, { cause: error }),
       });
     }),
   );
@@ -58,59 +41,43 @@ export function submitRegistration(
   action: "register" | "cancel",
   ticketTypeId: number,
 ) {
+  const failureMessage = submitFailureMessages[action];
   return Result.pipe(
-    Result.try({
-      try: () => getToken(),
-      catch: (error) => new Error("通信に失敗しました", { cause: error }),
-    }),
-    Result.andThen((token) =>
-      Result.pipe(
-        Result.try({
-          try: () =>
-            fetch(action === "register" ? "/api/registrations" : "/api/registrations/cancel", {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${token ?? ""}`,
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({ ticket_type_id: ticketTypeId }),
-            }),
-          catch: (error) => new NetworkError(error),
-        }),
-        Result.andThen((response) => {
-          const payload = Result.try({
-            try: async () => {
-              const result: { error?: string; status?: string } = await response.json();
-              return result;
-            },
-            catch: (error) => new Error("通信に失敗しました", { cause: error }),
-          });
-
-          if (!response.ok) {
-            return Result.pipe(
-              payload,
-              Result.orElse(() => Result.succeed(undefined)),
-              Result.andThen((result) =>
-                Result.fail(new Error(registrationError(response.status, result?.error))),
-              ),
-            );
-          }
-
-          return Result.pipe(
-            payload,
-            Result.map((result) => ({ token, status: result.status })),
-          );
-        }),
-      ),
+    fetchWithToken(
+      getToken,
+      failureMessage,
+      action === "register" ? "/api/registrations" : "/api/registrations/cancel",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticket_type_id: ticketTypeId }),
+      },
     ),
-  );
-}
+    Result.andThen((response) => {
+      const payload = Result.try({
+        try: async () => {
+          const result: { error?: string; status?: string } = await response.json();
+          return result;
+        },
+        catch: (error) => new Error(failureMessage, { cause: error }),
+      });
 
-export async function refreshRegistrations(
-  token: string | null,
-): Promise<Result.Result<MyRegistration[] | null, Error>> {
-  if (!token) return Result.succeed(null);
-  return fetchRegistrations(token, "申込を取得できません");
+      if (!response.ok) {
+        return Result.pipe(
+          payload,
+          Result.orElse(() => Result.succeed(undefined)),
+          Result.andThen((result) =>
+            Result.fail(new Error(registrationError(response.status, result?.error))),
+          ),
+        );
+      }
+
+      return Result.pipe(
+        payload,
+        Result.map((result) => ({ status: result.status })),
+      );
+    }),
+  );
 }
 
 function registrationError(status: number, code?: string) {

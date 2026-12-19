@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Result } from "@praha/byethrow";
-import { loadRegistrations, refreshRegistrations, submitRegistration } from "./registration";
+import { loadRegistrations, submitRegistration } from "./registration";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -43,29 +43,12 @@ describe("registration API", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("returns an empty refresh result when there is no token", async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+  it("reports HTTP failures of loading registrations as Results", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
 
-    const result = await refreshRegistrations(null);
+    const result = await loadRegistrations(async () => "token");
 
-    expect(result).toEqual(Result.succeed(null));
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("returns refresh data and reports HTTP failures as Results", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(Response.json(registrations))
-      .mockResolvedValueOnce(new Response(null, { status: 503 }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    const success = await refreshRegistrations("token");
-    const failure = await refreshRegistrations("token");
-
-    expect(success).toEqual(Result.succeed(registrations));
-    expect(Result.isFailure(failure)).toBe(true);
-    if (Result.isFailure(failure)) expect(failure.error.message).toBe("申込を取得できません (503)");
+    expect(result).toEqual(Result.fail(new Error("申込を取得できません (503)")));
   });
 
   it("submits a registration and returns its status", async () => {
@@ -74,7 +57,7 @@ describe("registration API", () => {
 
     const result = await submitRegistration(async () => "token", "register", 7);
 
-    expect(result).toEqual(Result.succeed({ token: "token", status: "申込しました" }));
+    expect(result).toEqual(Result.succeed({ status: "申込しました" }));
     expect(fetchMock).toHaveBeenCalledWith("/api/registrations", {
       method: "POST",
       headers: {
@@ -134,7 +117,19 @@ describe("registration API", () => {
 
     const result = await submitRegistration(async () => "token", "register", 7);
 
-    expect(Result.isFailure(result) && result.error.message).toBe("通信に失敗しました");
+    expect(Result.isFailure(result) && result.error.message).toBe("チケットを申し込めません");
     expect(Result.isFailure(result) && result.error.cause).toEqual(new SyntaxError("invalid JSON"));
+  });
+
+  it("does not send a cancellation without a Clerk token", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await submitRegistration(async () => null, "cancel", 7);
+
+    expect(result).toEqual(
+      Result.fail(new Error("申込をキャンセルできません。ページを再読み込みしてください。")),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

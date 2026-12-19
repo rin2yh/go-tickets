@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { encode } from "uqr";
 import { Alert } from "@go-tickets/ui/components/alert";
 import { checkInQrPayload } from "../api/check-in-token";
-import { checkInTokenQueryOptions } from "../model/check-in-token-query";
+import { checkInTokenQueryOptions } from "../api/check-in-token-query";
 
 // 受付で読み取ってもらう QR と、読み取れないときの手入力用コード。
 export function CheckInQr({

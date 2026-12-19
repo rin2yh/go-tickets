@@ -1,6 +1,6 @@
 import { Alert } from "@go-tickets/ui/components/alert";
 import { Button } from "@go-tickets/ui/components/button";
-import { RegistrationSyncError, registrationActionMessage } from "../model/registration-query";
+import { RegistrationSyncError, registrationActionMessage } from "../api/registration-query";
 
 // 申込履歴の取得失敗・操作後の同期失敗は再試行でき、申込 API のエラーや結果は文言だけを示す。
 export function RegistrationFeedback({
