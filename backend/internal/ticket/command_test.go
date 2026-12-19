@@ -245,3 +245,50 @@ func TestRegisterDeletedTicketType(t *testing.T) {
 		t.Fatalf("Register() error = %v; want ticket type not found", err)
 	}
 }
+
+// TestSQLCommandDatabaseErrors は、DB の失敗を業務のエラーに取り違えないことを確かめる。
+func TestSQLCommandDatabaseErrors(t *testing.T) {
+	ctx := context.Background()
+	db := store.NewDB(t)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	c := ticket.SQLCommand{DB: db}
+	t.Run("create", func(t *testing.T) {
+		if id, err := c.CreateTicketType(ctx, 1, ticketInput("General", 1)); err == nil || id != 0 {
+			t.Fatalf("CreateTicketType() = %d, %v; want 0 and an error", id, err)
+		}
+	})
+	t.Run("update", func(t *testing.T) {
+		if err := c.UpdateTicketType(ctx, 1, ticketInput("General", 1)); err == nil || errors.Is(err, ticket.ErrNotFound) {
+			t.Fatalf("UpdateTicketType() error = %v; want a database error", err)
+		}
+	})
+	t.Run("delete", func(t *testing.T) {
+		if err := c.DeleteTicketType(ctx, 1); err == nil || errors.Is(err, ticket.ErrHasRegistrations) || errors.Is(err, ticket.ErrLastTicketOfPublished) {
+			t.Fatalf("DeleteTicketType() error = %v; want a database error", err)
+		}
+	})
+	t.Run("register", func(t *testing.T) {
+		if err := c.Register(ctx, 1, "user"); err == nil || errors.Is(err, ticket.ErrTicketTypeNotFound) {
+			t.Fatalf("Register() error = %v; want a database error", err)
+		}
+	})
+	t.Run("cancel", func(t *testing.T) {
+		if err := c.Cancel(ctx, 1, "user"); err == nil || errors.Is(err, ticket.ErrCheckedIn) || errors.Is(err, ticket.ErrNotFound) {
+			t.Fatalf("Cancel() error = %v; want a database error", err)
+		}
+	})
+}
+
+func TestCancelCheckedInRegistration(t *testing.T) {
+	db := store.NewDB(t)
+	store.Seed(t, db)
+	if _, err := db.Exec(`INSERT INTO check_ins(registration_id, checked_in_by) SELECT id, 'staff' FROM registrations WHERE ticket_type_id = 12 AND user_id = 'user'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := (ticket.SQLCommand{DB: db}).Cancel(context.Background(), 12, "user"); !errors.Is(err, ticket.ErrCheckedIn) {
+		t.Fatalf("Cancel() error = %v; want checked in", err)
+	}
+	assertRegistrationStatus(t, db, 12, "user", "active")
+}
