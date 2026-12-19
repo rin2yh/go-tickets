@@ -116,16 +116,15 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 | `internal/checkin` | `SQLTokens.DeleteRetired`・`currentToken` | `RowsAffected` の誤りの分岐（条件の置き換え・削除・`""` の置き換え） | SQLite の `RowsAffected` は失敗しないので到達しない |
 | `internal/checkin` | `pathID`・`pathIDs` | 失敗のときに返す ID の `0` → `1` | 失敗のときは呼び手が ID を使わずに返す |
 | `internal/checkin` | `Handler.CheckIn`・`TokenHandler.Resolve` | 入力の `json:"method"`・`json:"token"` タグの削除 | タグが無くても大文字小文字を区別せずフィールド名で一致するので、同じ入力を受ける |
-| `internal/ticket` | `SQLCommand.Cancel`・`SQLQuery.Status`・`Registrations` | `fmt.Errorf` の前置きの文言を `""` に（string_literal、6 件） | 届かない誤り（`RowsAffected`・`bob.Build`・`Scan`・`rows.Err`）と、閉じた DB で確かめない読み取りの誤りの文言。利用者には返さない。`dbError` を通る誤りの前置きは、閉じた DB のテストで文言まで確かめる |
+| `internal/ticket` | `SQLCommand.Cancel` | `fmt.Errorf` の前置きの文言を `""` に（string_literal） | 届かない `RowsAffected` の誤りの文言。利用者には返さない。`dbError` を通る誤りと `Status`・`Registrations` の読み取りの誤りの前置きは、閉じた DB のテストで文言まで確かめる |
 | `internal/ticket` | `SQLCommand.UpdateTicketType`・`DeleteTicketType`・`Cancel` | `RowsAffected` のエラーの判定を false・ブロックを空・エラーを nil に（7 件） | SQLite の driver は `RowsAffected` でエラーを返さない |
 | `internal/ticket` | `SQLCommand.UpdateTicketType`・`DeleteTicketType`・`Cancel` | 更新・削除した行数の判定 `== 0` を `<= 0` に（conditional_binary、3 件） | 行数は負にならないので、判定が変わらない |
-| `internal/ticket` | `exec`・`SQLQuery.Status`・`SQLQuery.Registrations` | `bob.Build` のエラーの判定を false・ブロックを空・エラーを nil に（7 件） | 組み立てる SQL は固定の形で、`bob.Build` は失敗しない |
 | `internal/ticket` | `SQLQuery.AdminRegistrations` | 定員・件数・絞り込みの件数の読み取りのエラーの判定を false・ブロックを空に（6 件） | 後の読み取りも同じ表を読むので、どの段で無視しても同じ誤りを返す |
-| `internal/ticket` | `SQLQuery.AdminRegistrations` | 一覧の読み取りと `Scan` のエラーの判定を false・ブロックを空・エラーを nil に（6 件） | 同じ条件の件数の読み取りが先に通っており、列の型はスキーマで決まっているので、テストの SQLite では失敗しない |
-| `internal/ticket` | `SQLQuery.AdminRegistrations`・`Registrations` | `rows.Close` の defer を外す（6 件） | 読み終えた rows は `Next` が閉じるので、結果が変わらない |
-| `internal/ticket` | `SQLQuery.Registrations` | `Scan`・`rows.Err` のエラーの判定を false・ブロックを空に（4 件） | 列の型がスキーマで決まっており、テストの SQLite では読み取りの途中で失敗しない |
+| `internal/ticket` | `SQLQuery.AdminRegistrations` | 一覧の読み取りのエラーの判定を false・ブロックを空・エラーを nil に（3 件） | 同じ条件の絞り込みの件数の読み取りが先に通っているので、テストの SQLite では失敗しない |
+| `internal/ticket` | `SQLQuery.AdminRegistrations` | 件数の `scan` の `db:"total"`・`db:"active"`・`db:"cancelled"` タグを `""` に（string_literal、3 件） | `scan.StructMapper` はタグが無いとフィールド名を snake_case にした列名で照らすので、同じ列を読む |
+| `internal/ticket` | `SQLQuery.AdminRegistrations` | `COUNT(*)` の `*` を `""` に（string_literal、2 件） | SQLite は引数の無い `COUNT()` を `COUNT(*)` と同じに扱う |
 | `internal/ticket` | `SQLQuery.AdminRegistrations` | 券種の絞り込みの空の判定 `!= ""` を `> ""` に（conditional_binary） | 文字列は `""` でなければ `""` より大きいので、判定が変わらない |
-| `internal/ticket` | `SQLQuery.Registrations` | 列と結合の条件の表の別名（`r`・`t`・`c`）を `""` に（string_literal、7 件） | bob は空の別名を付けずに列名だけを書き、その列名は結合した表の中で一つだけなので、同じ列を指す |
+| `internal/ticket` | `SQLQuery.AdminRegistrations` | 並びの 2 つ目の鍵 `r.id` の列名を `""` に（string_literal） | 申込日時が同じ行だけに効く。SQLite は同じ日時の行を読んだ順（主キーの順）のまま返すので、テストの SQLite では殺せない。SQL は順を保証しないので要る |
 | `internal/ticket` | `Handler.Register`・`AdminRegistrations`・`CreateTicketType`・`UpdateTicketType`・`validName` | 文字列の空の判定 `== ""`・`!= ""` を `<= ""`・`> ""` に（conditional_binary、5 件） | 文字列で `< ""` は成り立たないので、判定が変わらない |
 | `internal/ticket` | `Handler.CreateTicketType`・`UpdateTicketType` | 入力の `json:"name"`・`json:"capacity"` タグを `""` に（string_literal、4 件） | `encoding/json` はキーを大文字小文字を区別せずに照らすので、フィールド名 `Name`・`Capacity` でも同じキーを読む |
 | `internal/ticket` | `pathID` | 失敗のときに返す id `0` を `1` に（boundary_value） | 呼び元は `ok` が false なら id を使わない |

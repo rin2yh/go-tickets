@@ -24,6 +24,9 @@ components:
   # bob の生成モデル（migrations/*.sql から全テーブルを生成）。どのコンポーネントにも依存しない。
   dbmodel:
     in: internal/dbmodel
+  # ticket の SQL ファイル（*.sql）から bob が生成したクエリ。どのコンポーネントにも依存しない。
+  ticket-query:
+    in: internal/ticket/query
   http:
     in: x/http
   test:
@@ -51,6 +54,7 @@ deps:
   ticket:
     mayDependOn:
       - dbmodel
+      - ticket-query
       - http
 
   profile:

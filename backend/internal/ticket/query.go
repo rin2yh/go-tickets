@@ -7,96 +7,108 @@ import (
 	"fmt"
 
 	"github.com/stephenafamo/bob"
+	"github.com/stephenafamo/bob/dialect/sqlite"
+	"github.com/stephenafamo/bob/dialect/sqlite/dialect"
 	"github.com/stephenafamo/bob/dialect/sqlite/sm"
+	"github.com/stephenafamo/scan"
+
+	"github.com/rin2yh/go-tickets/internal/dbmodel"
+	"github.com/rin2yh/go-tickets/internal/ticket/query"
 )
 
+// adminRegistrationsPageSize は、Admin の申込一覧の 1 ページの件数。
+const adminRegistrationsPageSize = 50
+
 func (s SQLQuery) Status(ctx context.Context, typeID int64) (Status, error) {
-	query := selectQuery(sm.Columns("id", "capacity", "reserved"), sm.From("ticket_types"), sm.Where(quote("id").EQ(arg(typeID))))
-	sqlText, args, err := bob.Build(ctx, query)
-	if err != nil {
-		return Status{}, fmt.Errorf("status: %w", err)
-	}
-	var result Status
-	err = s.DB.QueryRowContext(ctx, sqlText, args...).Scan(&result.TicketTypeID, &result.Capacity, &result.Reserved)
+	ticketType, err := dbmodel.FindTicketType(ctx, bob.NewDB(s.DB), typeID, "id", "capacity", "reserved")
 	if errors.Is(err, sql.ErrNoRows) {
 		return Status{}, ErrTicketTypeNotFound
 	}
 	if err != nil {
 		return Status{}, fmt.Errorf("status: %w", err)
 	}
-	return result, nil
+	return Status{TicketTypeID: ticketType.ID, Capacity: ticketType.Capacity, Reserved: ticketType.Reserved}, nil
+}
+
+// registrationCounts は、イベントの申込の件数（全体・有効・取消）。
+type registrationCounts struct {
+	Total     int64 `db:"total"`
+	Active    int64 `db:"active"`
+	Cancelled int64 `db:"cancelled"`
 }
 
 // AdminRegistrations returns one page of registrations and event-level counts.
 func (s SQLQuery) AdminRegistrations(ctx context.Context, eventID int64, status, ticketID string, page int) (RegistrationPage, error) {
+	db := bob.NewDB(s.DB)
 	var result RegistrationPage
-	if err := s.DB.QueryRowContext(ctx, `SELECT COALESCE(SUM(capacity),0) FROM ticket_types WHERE event_id = ?`, eventID).Scan(&result.Capacity); err != nil {
+	capacity, err := bob.One(ctx, db, sqlite.Select(
+		sm.Columns(sqlite.F("COALESCE", sqlite.F("SUM", dbmodel.TicketTypes.Columns.Capacity), sqlite.Raw("0"))),
+		sm.From(dbmodel.TicketTypes.Name()),
+		sm.Where(dbmodel.TicketTypes.Columns.EventID.EQ(sqlite.Arg(eventID))),
+	), scan.SingleColumnMapper[int64])
+	if err != nil {
 		return result, err
 	}
-	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(CASE WHEN r.status='active' THEN 1 ELSE 0 END),0), COALESCE(SUM(CASE WHEN r.status='cancelled' THEN 1 ELSE 0 END),0) FROM registrations r JOIN ticket_types t ON t.id=r.ticket_type_id WHERE t.event_id=?`, eventID).Scan(&result.Total, &result.Active, &result.Cancelled); err != nil {
+	result.Capacity = capacity
+	counts, err := bob.One(ctx, db, sqlite.Select(
+		sm.Columns(
+			sqlite.F("COUNT", sqlite.Raw("*"))().As("total"),
+			countStatus("active").As("active"),
+			countStatus("cancelled").As("cancelled"),
+		),
+		sm.From(dbmodel.Registrations.Name()),
+		sm.InnerJoin(dbmodel.TicketTypes.Name()).OnEQ(dbmodel.TicketTypes.Columns.ID, dbmodel.Registrations.Columns.TicketTypeID),
+		sm.Where(dbmodel.TicketTypes.Columns.EventID.EQ(sqlite.Arg(eventID))),
+	), scan.StructMapper[registrationCounts]())
+	if err != nil {
 		return result, err
 	}
+	result.Active, result.Cancelled = counts.Active, counts.Cancelled
 	if status != "active" && status != "cancelled" {
 		status = "active"
 	}
-	query := `SELECT r.user_id, COALESCE(p.name,''), t.id, t.name, r.created_at FROM registrations r JOIN ticket_types t ON t.id=r.ticket_type_id LEFT JOIN participant_profiles p ON p.user_id=r.user_id WHERE t.event_id=? AND r.status=?`
-	args := []any{eventID, status}
+	var filters []bob.Mod[*dialect.SelectQuery]
 	if ticketID != "" && ticketID != "all" {
-		query += ` AND t.id=?`
-		args = append(args, ticketID)
+		filters = append(filters, sm.Where(sqlite.Quote("t", "id").EQ(sqlite.Arg(ticketID))))
 	}
-	var total int64
-	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM (`+query+`)`, args...).Scan(&total); err != nil {
+	total, err := bob.One(ctx, db, sqlite.Select(
+		sm.Columns(sqlite.F("COUNT", sqlite.Raw("*"))),
+		sm.From(query.AdminRegistrations(eventID, status).With(filters...)),
+	), scan.SingleColumnMapper[int64])
+	if err != nil {
 		return result, err
 	}
 	result.Total = total
-	query += ` ORDER BY r.created_at ASC, r.id ASC LIMIT 50 OFFSET ?`
-	args = append(args, (page-1)*50)
-	rows, err := s.DB.QueryContext(ctx, query, args...)
+	rows, err := query.AdminRegistrations(eventID, status).With(append(filters,
+		sm.OrderBy(sqlite.Quote("r", "created_at")).Asc(),
+		sm.OrderBy(sqlite.Quote("r", "id")).Asc(),
+		sm.Limit(adminRegistrationsPageSize),
+		sm.Offset((page-1)*adminRegistrationsPageSize),
+	)...).All(ctx, db)
 	if err != nil {
 		return result, err
 	}
-	defer func() { _ = rows.Close() }()
-	result.Items = []AdminRegistration{}
-	for rows.Next() {
-		var item AdminRegistration
-		if err := rows.Scan(&item.UserID, &item.Name, &item.TicketTypeID, &item.TicketName, &item.CreatedAt); err != nil {
-			return result, err
-		}
-		result.Items = append(result.Items, item)
+	result.Items = make([]AdminRegistration, 0, len(rows))
+	for _, row := range rows {
+		result.Items = append(result.Items, AdminRegistration{UserID: row.UserID, Name: row.Name.GetOr(""), TicketTypeID: row.TicketTypeID, TicketName: row.TicketName, CreatedAt: row.CreatedAt})
 	}
-	return result, rows.Err()
+	return result, nil
+}
+
+// countStatus は、申込のうち状態が status のものの件数。申込が無いときも 0 を返す。
+func countStatus(status string) *dialect.Function {
+	isStatus := sqlite.Case().When(dbmodel.Registrations.Columns.Status.EQ(sqlite.S(status)), sqlite.Raw("1")).Else(sqlite.Raw("0"))
+	return sqlite.F("COALESCE", sqlite.F("SUM", isStatus), sqlite.Raw("0"))()
 }
 
 func (s SQLQuery) Registrations(ctx context.Context, userID string) ([]Registration, error) {
-	query := selectQuery(
-		sm.Columns(quote("r", "ticket_type_id"), quote("e", "name"), quote("t", "name"), quote("r", "status"), quote("c", "checked_in_at")),
-		sm.From("registrations").As("r"),
-		sm.InnerJoin("ticket_types").As("t").OnEQ(quote("t", "id"), quote("r", "ticket_type_id")),
-		sm.InnerJoin("events").As("e").OnEQ(quote("e", "id"), quote("t", "event_id")),
-		sm.LeftJoin("check_ins").As("c").OnEQ(quote("c", "registration_id"), quote("r", "id")),
-		sm.Where(quote("r", "user_id").EQ(arg(userID))),
-		sm.OrderBy(quote("e", "id")).Asc(), sm.OrderBy(quote("t", "id")).Asc(),
-	)
-	sqlText, args, err := bob.Build(ctx, query)
+	rows, err := query.Registrations(userID).All(ctx, bob.NewDB(s.DB))
 	if err != nil {
 		return nil, fmt.Errorf("registrations: %w", err)
 	}
-	rows, err := s.DB.QueryContext(ctx, sqlText, args...)
-	if err != nil {
-		return nil, fmt.Errorf("registrations: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	result := []Registration{}
-	for rows.Next() {
-		var item Registration
-		if err := rows.Scan(&item.TicketTypeID, &item.EventName, &item.TicketName, &item.Status, &item.CheckedInAt); err != nil {
-			return nil, fmt.Errorf("registrations scan: %w", err)
-		}
-		result = append(result, item)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("registrations rows: %w", err)
+	result := make([]Registration, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, Registration{TicketTypeID: row.TicketTypeID, EventName: row.EventName, TicketName: row.TicketName, Status: row.Status, CheckedInAt: row.CheckedInAt.Ptr()})
 	}
 	return result, nil
 }

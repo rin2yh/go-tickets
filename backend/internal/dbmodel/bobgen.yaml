@@ -3,6 +3,11 @@
 sql:
   dialect: sqlite
   pattern: migrations/*.sql
+  # SQL ファイルからの生成。各ディレクトリの *.sql から、同じディレクトリに *.bob.go・*.bob.sql を書く（パッケージ名はディレクトリ名）。
+  # JOIN した固定のクエリをここに書く。生成器の SQL の解析器は集計関数（COUNT・SUM・COALESCE）を解釈できないので、集計はビルダで書く。
+  # *.sql には ASCII の文字だけを書く。日本語のコメントなどがあると、生成物が SQL を切り出す位置がずれて、壊れた SQL になる。
+  queries:
+    - internal/ticket/query
 
 plugins:
   models:
