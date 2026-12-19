@@ -6,7 +6,8 @@ import { EventListPage } from "../pages/event-list-page";
 
 test("guest browses events on a narrow screen without horizontal overflow", async ({ page }) => {
   const eventName = "Go Conference Local Test";
-  const ticketName = "Free Local Test";
+  // registration-flow が定員 1 の "Free Local Test" を埋める間も「受付中」のままの、この spec 専用の券種。
+  const ticketName = "Mobile Browse Local Test";
   const eventList = new EventListPage(page);
   const eventDetail = new EventDetailPage(page);
   const viewport = page.viewportSize();
