@@ -17,5 +17,5 @@
     "oxlint": "1.97.0",
     "oxlint-plugin-eslint": "1.97.0"
   },
-  "packageManager": "pnpm@12.29.0"
+  "packageManager": "pnpm@12.30.1"
 }

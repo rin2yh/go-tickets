@@ -39,6 +39,14 @@
         "typescript"
       ],
       "allowedVersions": "<7"
+    },
+    {
+      "description": "pnpm は frontend/package.json の packageManager と mise.toml を 1 つの PR でそろえて上げる。mise の側も npm の側と同じだけ待ち、版がずれないようにする。",
+      "matchDepNames": [
+        "pnpm"
+      ],
+      "groupName": "pnpm",
+      "minimumReleaseAge": "7 days"
     }
   ]
 }
