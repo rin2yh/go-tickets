@@ -71,7 +71,7 @@ func TestSQLQuery(t *testing.T) {
 	if _, err := db.Exec(`UPDATE ticket_types SET capacity=100 WHERE id=12`); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 51; i++ {
+	for i := range 51 {
 		if _, err := db.Exec(`INSERT INTO registrations(ticket_type_id,user_id) VALUES(12,?)`, fmt.Sprintf("pagination_%d", i)); err != nil {
 			t.Fatal(err)
 		}

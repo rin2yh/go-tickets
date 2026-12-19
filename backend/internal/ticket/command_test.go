@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rin2yh/go-tickets/internal/event"
 	"github.com/rin2yh/go-tickets/internal/test/store"
 	"github.com/rin2yh/go-tickets/internal/ticket"
 	"github.com/rin2yh/go-tickets/x/test"
@@ -26,10 +25,7 @@ func TestSQLCommand(t *testing.T) {
 	t.Run("register inserts active row and cancel updates it", func(t *testing.T) {
 		db := store.NewDB(t)
 		c := ticket.SQLCommand{DB: db}
-		eventID, err := (event.SQLCommand{DB: db}).CreateEvent(ctx, eventInput("Conference"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		eventID := insertPublishedEvent(t, db, "Conference", -time.Hour, 24*time.Hour)
 		typeID, err := c.CreateTicketType(ctx, eventID, ticketInput("General", 5))
 		if err != nil {
 			t.Fatal(err)
@@ -51,11 +47,8 @@ func TestSQLCommand(t *testing.T) {
 	})
 	t.Run("drafts and registration boundaries are enforced by the database", func(t *testing.T) {
 		db := store.NewDB(t)
-		eq, ec, c := event.SQLQuery{DB: db}, event.SQLCommand{DB: db}, ticket.SQLCommand{DB: db}
-		eventID, err := ec.CreateEvent(ctx, event.EventInput{Name: "Draft"})
-		if err != nil {
-			t.Fatal(err)
-		}
+		c := ticket.SQLCommand{DB: db}
+		eventID := insertDraftEvent(t, db, "Draft")
 		typeID, err := c.CreateTicketType(ctx, eventID, ticket.TicketTypeInput{Name: "Ticket", Capacity: 2})
 		if err != nil {
 			t.Fatal(err)
@@ -63,27 +56,9 @@ func TestSQLCommand(t *testing.T) {
 		if err := c.Register(ctx, typeID, "user"); !errors.Is(err, ticket.ErrUnpublished) {
 			t.Fatalf("draft registration error = %v", err)
 		}
-		if _, err := eq.Event(ctx, eventID); !errors.Is(err, event.ErrNotFound) {
-			t.Fatalf("public draft lookup error = %v", err)
-		}
-		if _, err := eq.AdminEvent(ctx, eventID); err != nil {
-			t.Fatalf("admin draft lookup: %v", err)
-		}
-		publicEvents, err := eq.Events(ctx)
-		if err != nil || len(publicEvents) != 0 {
-			t.Fatalf("public events include draft: %#v, %v", publicEvents, err)
-		}
-		adminEvents, err := eq.AdminEvents(ctx)
-		if err != nil || len(adminEvents) != 1 {
-			t.Fatalf("admin events omit draft: %#v, %v", adminEvents, err)
-		}
 		start := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
 		end := time.Now().UTC().Add(3 * time.Hour).Format(time.RFC3339)
-		input := event.EventInput{Name: "Published", Description: "Details", StartsAt: new(time.Now().UTC().Add(4 * time.Hour).Format(time.RFC3339)), EndsAt: new(time.Now().UTC().Add(24 * time.Hour).Format(time.RFC3339)), PublicationStatus: "published"}
-		publishedID, err := ec.CreateEvent(ctx, input)
-		if err != nil {
-			t.Fatal(err)
-		}
+		publishedID := insertPublishedEvent(t, db, "Published", 4*time.Hour, 24*time.Hour)
 		periodID, err := c.CreateTicketType(ctx, publishedID, ticket.TicketTypeInput{Name: "Timed", Capacity: 1, RegistrationStartsAt: &start, RegistrationEndsAt: &end})
 		if err != nil {
 			t.Fatal(err)
@@ -113,11 +88,7 @@ func TestSQLCommand(t *testing.T) {
 		if err := c.Register(ctx, endedWindowID, "late"); !errors.Is(err, ticket.ErrRegistrationEnded) {
 			t.Fatalf("registration at end boundary error = %v", err)
 		}
-		finishedEvent := event.EventInput{Name: "Finished", Description: "Details", StartsAt: new(time.Now().UTC().Add(-2 * time.Hour).Format(time.RFC3339)), EndsAt: new(time.Now().UTC().Add(-time.Minute).Format(time.RFC3339)), PublicationStatus: "published"}
-		finishedID, err := ec.CreateEvent(ctx, finishedEvent)
-		if err != nil {
-			t.Fatal(err)
-		}
+		finishedID := insertPublishedEvent(t, db, "Finished", -2*time.Hour, -time.Minute)
 		finishedType, err := c.CreateTicketType(ctx, finishedID, ticketInput("Finished ticket", 1))
 		if err != nil {
 			t.Fatal(err)
@@ -128,10 +99,31 @@ func TestSQLCommand(t *testing.T) {
 	})
 }
 
-func eventInput(name string) event.EventInput {
-	start := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
-	end := time.Now().UTC().Add(24 * time.Hour).Format(time.RFC3339)
-	return event.EventInput{Name: name, Description: "Description", StartsAt: &start, EndsAt: &end, PublicationStatus: "published"}
+// insertDraftEvent は、前提の下書きのイベントを SQL で入れ、その ID を返す。
+func insertDraftEvent(t *testing.T, db *sql.DB, name string) int64 {
+	t.Helper()
+	return insertEvent(t, db, `INSERT INTO events(name) VALUES (?)`, name)
+}
+
+// insertPublishedEvent は、今から startsIn 後に始まり endsIn 後に終わる公開のイベントを SQL で入れ、その ID を返す。
+func insertPublishedEvent(t *testing.T, db *sql.DB, name string, startsIn, endsIn time.Duration) int64 {
+	t.Helper()
+	now := time.Now().UTC()
+	return insertEvent(t, db, `INSERT INTO events(name, description, starts_at, ends_at, publication_status) VALUES (?, 'Description', ?, ?, 'published')`,
+		name, now.Add(startsIn).Format(time.RFC3339), now.Add(endsIn).Format(time.RFC3339))
+}
+
+func insertEvent(t *testing.T, db *sql.DB, statement string, args ...any) int64 {
+	t.Helper()
+	result, err := db.Exec(statement, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
 func ticketInput(name string, capacity int64) ticket.TicketTypeInput {
 	start := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)

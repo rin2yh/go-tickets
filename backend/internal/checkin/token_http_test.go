@@ -73,7 +73,7 @@ func TestIssueHandler(t *testing.T) {
 		}
 		if want.status == http.StatusOK {
 			token, _ := body["token"].(string)
-			if _, err := resolveToken(db, 1, token); err != nil {
+			if _, err := resolveToken(db, token); err != nil {
 				t.Fatalf("issued token %q does not resolve: %v", token, err)
 			}
 		}
