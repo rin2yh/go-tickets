@@ -32,6 +32,9 @@ backend/internal/auth/auth.go string_literal return nil, errors.New("clerk secre
 backend/internal/auth/auth.go string_literal return nil, errors.New("at least one Clerk authorized party is required")
 backend/internal/auth/auth.go string_literal return nil, errors.New("clerk JWKS HTTP client is required")
 
+# auth の clockSkewLeeway: 時計のずれの幅 `5` を `6`・`4` に（boundary_value）。JWT の時刻は秒単位で、テストの time.Now も進むので、±1 秒の境界は揺れずに確かめられない。テストは幅の内（3 秒）と外（10 秒）で確かめる
+backend/internal/auth/auth.go boundary_value const clockSkewLeeway = 5 * time.Second
+
 # auth の New: Clerk に渡す authorized party の一覧への追加を削除（assignment_removal）。Clerk の照合が空になっても、Wrap が hasAuthorizedParty で同じ照合をするので 401 のまま（重ねた検査）
 backend/internal/auth/auth.go assignment_removal partyList = append(partyList, party)
 
@@ -156,16 +159,16 @@ backend/internal/event/command.go error_nilify return err
 # event の SQLCommand.UpdateEvent・DeleteEvent: 更新・削除した行数の判定 `== 0` を `<= 0` に（conditional_binary）。行数は負にならないので、判定が変わらない
 backend/internal/event/command.go conditional_binary if n == 0 {
 
-# event の SQLCommand・SQLQuery の各関数: `fmt.Errorf` の前置きの文言を `""` に（string_literal）。利用者に返さないエラーの文言。テストはエラーの有無と種類で確かめる
-backend/internal/event/command.go string_literal return 0, fmt.Errorf("create event: %w", err)
-backend/internal/event/command.go string_literal return fmt.Errorf("update event: %w", err)
-backend/internal/event/command.go string_literal return fmt.Errorf("delete event: %w", err)
+# event の SQLQuery の各関数: `fmt.Errorf` の前置きの文言を `""` に（string_literal）。利用者に返さないエラーの文言。テストはエラーの有無と種類で確かめる。SQLCommand の dbError の前置きは、閉じた DB のテストで文言まで確かめる
 backend/internal/event/query.go string_literal return Event{}, fmt.Errorf("event query: %w", err)
 backend/internal/event/query.go string_literal return nil, fmt.Errorf("events query: %w", err)
 backend/internal/event/query.go string_literal return nil, fmt.Errorf("registration counts: %w", err)
 
-# event の ErrNotFound: エラーの文言 `"event_not_found"` を `""` に（string_literal）。利用者には返さない。ハンドラは errors.Is で見て "not_found" を返す
+# event の ErrNotFound・ErrIncomplete・ErrTicketTypesRequired・ErrInvalidRegistrationPeriod: エラーの文言を `""` に（string_literal）。利用者には返さない。ハンドラは errors.Is で見て、自分のコード（"not_found" など）を返す。DB の誤りとの照合は dbErrors の文字列で行い、Err の文言は使わない
 backend/internal/event/db.go string_literal ErrNotFound = errors.New("event_not_found")
+backend/internal/event/db.go string_literal ErrIncomplete = errors.New("event_incomplete")
+backend/internal/event/db.go string_literal ErrTicketTypesRequired = errors.New("ticket_types_required")
+backend/internal/event/db.go string_literal ErrInvalidRegistrationPeriod = errors.New("invalid_registration_period")
 
 # event の Handler.CreateEvent・UpdateEvent・eventBody.input・validatePublished: エラーコードや名前・公開状態・説明の空の判定 `!= ""` を `> ""` に、`== ""` を `<= ""` に（conditional_binary）。文字列は `""` でなければ `""` より大きく、`""` 以下なら `""` だけなので、判定が変わらない
 backend/internal/event/http.go conditional_binary if code != "" {
