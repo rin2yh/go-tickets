@@ -26,4 +26,4 @@ worktree と Go のビルドキャッシュが溜まると、ディスクが満�
 
 ## gomu を流し終えたらキャッシュを消す
 
-手元で gomu を流し終えたら、`go clean -cache` を流す（mise で入れた Go を使う: `mise exec -- go clean -cache`）。
+手元で gomu を流し終えたら、`go clean -cache` を流す（mise で入れた Go を使う: `mise exec -- go clean -cache`）。ビルドキャッシュは worktree をまたいで共有されるので、ほかの者が gomu・ビルドを流していないときに流す（`pgrep -fl 'gomu run'` で確かめる）。
