@@ -22,14 +22,4 @@ cd "$(dirname "$0")/.."
   pnpm run "build:$app"
 )
 
-cd backend
-
-go tool workers-assets-gen -mode=go -o "build/$app"
-mv "build/$app/worker.mjs" "build/$app/worker-runtime.mjs"
-
-GOOS=js GOARCH=wasm go build \
-  -trimpath \
-  -buildvcs=false \
-  -ldflags="-s -w" \
-  -o "build/$app/app.wasm" \
-  "./cmd/$app"
+sh scripts/build-worker-go.sh "$app"

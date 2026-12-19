@@ -215,13 +215,7 @@ jobs:
           PUBLIC_EVENTS_JSON: '[]'
         run: pnpm --filter @go-tickets/${{ matrix.app }} build
       - name: Build ${{ matrix.name }} Worker
-        working-directory: backend
-        env:
-          WORKER_APP: ${{ matrix.app }}
-        run: &build-worker |
-          go tool workers-assets-gen -mode=go -o build/$WORKER_APP
-          mv build/$WORKER_APP/worker.mjs build/$WORKER_APP/worker-runtime.mjs
-          GOOS=js GOARCH=wasm go build -trimpath -buildvcs=false -ldflags='-s -w' -o build/$WORKER_APP/app.wasm ./cmd/$WORKER_APP
+        run: scripts/build-worker-go.sh ${{ matrix.app }}
       - name: Dry-run Wrangler bundle
         working-directory: frontend
         run: wrangler deploy --config ${{ matrix.config }} --dry-run --outdir ${{ matrix.outdir }}
@@ -258,15 +252,9 @@ jobs:
         working-directory: frontend
         run: pnpm --filter @go-tickets/admin build
       - name: Build Public Worker
-        working-directory: backend
-        env:
-          WORKER_APP: public
-        run: *build-worker
+        run: scripts/build-worker-go.sh public
       - name: Build Admin Worker
-        working-directory: backend
-        env:
-          WORKER_APP: admin
-        run: *build-worker
+        run: scripts/build-worker-go.sh admin
       - name: Run E2E tests
         working-directory: frontend
         run: pnpm --filter @go-tickets/e2e test
