@@ -76,6 +76,7 @@ backend の本番のコードに変異を入れ、テストが落ちるか（変
 | `internal/auth` | `New` | Clerk に渡す authorized party の一覧への追加を削除（assignment_removal） | Clerk の照合が空になっても、`Wrap` が `hasAuthorizedParty` で同じ照合をするので 401 のまま（重ねた検査） |
 | `internal/auth` | `New` | authorized party の件数の判定 `== 0` を `<= 0` に（conditional_binary） | `len` は負にならないので、判定が変わらない |
 | `internal/auth` | `New` | Clerk API URL の空の判定 `!= ""` を `> ""` に（conditional_binary） | 文字列は `""` でなければ `""` より大きいので、判定が変わらない |
+| `internal/auth` | `clockSkewLeeway` | 時計のずれの幅 `5` を `6`・`4` に（boundary_value、2 件） | JWT の時刻は秒単位で、テストの `time.Now` も進むので、±1 秒の境界は揺れずに確かめられない。テストは幅の内（3 秒）と外（10 秒）で確かめる |
 | `internal/auth` | `isPublicRead` | `/api/events/` の前置きの判定を false・前置きを `""`・ブロックを空に（3 件） | 路は必ず `/` で始まり、前置きを外さない segment には `/` が残るので、続く `!strings.Contains(segment, "/")` で false になる（重ねた検査） |
 | `internal/auth` | `isPublicRead` | segment の空の判定 `!= ""` を `> ""` に（conditional_binary） | 文字列は `""` でなければ `""` より大きいので、判定が変わらない |
 | `internal/auth` | `Authenticated` | 利用者 ID の空の判定 `== ""` を `<= ""` に（conditional_binary） | 文字列は `""` 以下なら `""` だけなので、判定が変わらない |

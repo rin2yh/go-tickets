@@ -2,7 +2,6 @@ package auth
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
@@ -155,27 +154,6 @@ func TestNewRequiresConfiguration(t *testing.T) {
 	}
 }
 
-func TestIsAdmin(t *testing.T) {
-	db := store.NewDB(t)
-	store.Seed(t, db)
-	for _, tc := range []struct {
-		name   string
-		userID string
-		want   bool
-	}{
-		{name: "administrator", userID: "admin", want: true},
-		{name: "regular user", userID: "user", want: false},
-		{name: "unknown user", userID: "missing", want: false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := isAdmin(context.Background(), db, tc.userID)
-			if err != nil || got != tc.want {
-				t.Fatalf("isAdmin(%q) = %t, %v; want %t", tc.userID, got, err, tc.want)
-			}
-		})
-	}
-}
-
 func signToken(t *testing.T, key *rsa.PrivateKey, keyID string, claims map[string]any) string {
 	t.Helper()
 	options := (&jose.SignerOptions{}).WithType("JWT")
@@ -214,6 +192,7 @@ func TestAdminOnly(t *testing.T) {
 	testx.NewTable[input, want](t,
 		testx.NewCase("administrator", input{userID: "admin"}, want{status: http.StatusNoContent}),
 		testx.NewCase("regular user", input{userID: "user"}, want{http.StatusForbidden, `{"error":"forbidden"}` + "\n"}),
+		testx.NewCase("unknown user", input{userID: "missing"}, want{http.StatusForbidden, `{"error":"forbidden"}` + "\n"}),
 		testx.NewCase("unauthenticated", input{}, want{http.StatusUnauthorized, `{"error":"unauthorized"}` + "\n"}),
 		testx.NewCase("unauthenticated skips the lookup", input{closedDB: true}, want{http.StatusUnauthorized, `{"error":"unauthorized"}` + "\n"}),
 		testx.NewCase("lookup failure", input{userID: "admin", closedDB: true}, want{http.StatusInternalServerError, `{"error":"database_error"}` + "\n"}),
