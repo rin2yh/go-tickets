@@ -23,5 +23,5 @@ linters:
         # 生成モデルの関連の挿入（InsertRegistrations・AttachEvent など）は複数の文を順に流すだけで、
         # 途中で失敗しても前の文は残る（D1 ではトランザクションで包めない）。
         - pattern: ^dbmodel\.\w+\.(Insert|Attach)[A-Z]\w*$
-          pkg: ^github\.com/rin2yh/go-tickets/internal/\w+/dbmodel$
+          pkg: ^github\.com/rin2yh/go-tickets/internal/dbmodel$
           msg: 生成モデルの関連の挿入は D1 では原子的にならない。1文の INSERT かトリガーで書く。

@@ -36,6 +36,9 @@ type joinable interface {
 }
 
 type joins[Q joinable] struct {
+	CheckInTokens joinSet[checkInTokenJoins[Q]]
+	CheckIns      joinSet[checkInJoins[Q]]
+	Events        joinSet[eventJoins[Q]]
 	Registrations joinSet[registrationJoins[Q]]
 	TicketTypes   joinSet[ticketTypeJoins[Q]]
 }
@@ -50,6 +53,9 @@ func buildJoinSet[Q interface{ aliasedAs(string) Q }, C any, F func(C, string) Q
 
 func getJoins[Q joinable]() joins[Q] {
 	return joins[Q]{
+		CheckInTokens: buildJoinSet[checkInTokenJoins[Q]](CheckInTokens.Columns, buildCheckInTokenJoins),
+		CheckIns:      buildJoinSet[checkInJoins[Q]](CheckIns.Columns, buildCheckInJoins),
+		Events:        buildJoinSet[eventJoins[Q]](Events.Columns, buildEventJoins),
 		Registrations: buildJoinSet[registrationJoins[Q]](Registrations.Columns, buildRegistrationJoins),
 		TicketTypes:   buildJoinSet[ticketTypeJoins[Q]](TicketTypes.Columns, buildTicketTypeJoins),
 	}

@@ -21,21 +21,25 @@ var (
 )
 
 type preloadCounts struct {
+	Event      eventCountPreloader
 	TicketType ticketTypeCountPreloader
 }
 
 func getPreloadCount() preloadCounts {
 	return preloadCounts{
+		Event:      buildEventCountPreloader(),
 		TicketType: buildTicketTypeCountPreloader(),
 	}
 }
 
 type thenLoadCounts[Q orm.Loadable] struct {
+	Event      eventCountThenLoader[Q]
 	TicketType ticketTypeCountThenLoader[Q]
 }
 
 func getThenLoadCount[Q orm.Loadable]() thenLoadCounts[Q] {
 	return thenLoadCounts[Q]{
+		Event:      buildEventCountThenLoader[Q](),
 		TicketType: buildTicketTypeCountThenLoader[Q](),
 	}
 }
