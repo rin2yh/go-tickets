@@ -120,3 +120,79 @@ func TestSQLQueryRegistrationsCheckedInAt(t *testing.T) {
 		}
 	})
 }
+
+// TestSQLQueryDatabaseErrors は、各段の読み取りの失敗を返すことを確かめる。
+func TestSQLQueryDatabaseErrors(t *testing.T) {
+	ctx := context.Background()
+	type input struct{ setup string }
+	type want struct{}
+	testx.NewTable[input, want](t,
+		testx.NewCase("capacity query fails", input{`DROP TABLE check_ins; DROP TABLE check_in_tokens; DROP TABLE registrations; DROP TABLE ticket_types`}, want{}),
+		testx.NewCase("count query fails", input{`DROP TABLE check_ins; DROP TABLE check_in_tokens; DROP TABLE registrations`}, want{}),
+		testx.NewCase("filtered count fails", input{`DROP TABLE participant_profiles`}, want{}),
+	).Run(func(t *testing.T, in input, _ want) {
+		db := store.NewDB(t)
+		store.Seed(t, db)
+		if _, err := db.Exec(in.setup); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := (ticket.SQLQuery{DB: db}).AdminRegistrations(ctx, 1, "active", "all", 1); err == nil {
+			t.Fatalf("AdminRegistrations() = %#v; want an error", got)
+		}
+	})
+	t.Run("registrations on a closed database", func(t *testing.T) {
+		db := store.NewDB(t)
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := (ticket.SQLQuery{DB: db}).Registrations(ctx, "user"); err == nil || got != nil {
+			t.Fatalf("Registrations() = %#v, %v; want nil and an error", got, err)
+		}
+	})
+}
+
+// TestSQLQueryAdminRegistrationFilters は、不明な状態と券種の絞り込みの扱いを確かめる。
+func TestSQLQueryAdminRegistrationFilters(t *testing.T) {
+	db := store.NewDB(t)
+	store.Seed(t, db)
+	q := ticket.SQLQuery{DB: db}
+	type input struct{ status, ticketID string }
+	type want struct{ total int }
+	testx.NewTable[input, want](t,
+		testx.NewCase("empty status defaults to active", input{"", "all"}, want{2}),
+		testx.NewCase("unknown status before cancelled defaults to active", input{"bogus", "all"}, want{2}),
+		testx.NewCase("empty ticket means all tickets", input{"active", ""}, want{2}),
+		testx.NewCase("unknown ticket matches nothing", input{"active", "x"}, want{0}),
+	).Run(func(t *testing.T, in input, want want) {
+		got, err := q.AdminRegistrations(context.Background(), 1, in.status, in.ticketID, 1)
+		if err != nil || got.Total != int64(want.total) || len(got.Items) != want.total || got.Items == nil {
+			t.Fatalf("AdminRegistrations(%q, %q) = %#v, %v; want %d items", in.status, in.ticketID, got, err, want.total)
+		}
+	})
+}
+
+// TestSQLQueryRegistrationsOrder は、申込をイベントの ID、券種の ID の順に返すことを確かめる。
+// 申込の順と券種の ID の順をイベントの ID の順とずらしておく。
+func TestSQLQueryRegistrationsOrder(t *testing.T) {
+	db := store.NewDB(t)
+	store.Seed(t, db)
+	for _, statement := range []string{
+		`INSERT INTO ticket_types(id, event_id, name, capacity, registration_starts_at, registration_ends_at) VALUES (5, 2, 'Early', 1, '2000-01-01T00:00:00Z', '2099-01-01T00:00:00Z')`,
+		`INSERT INTO registrations(ticket_type_id, user_id) VALUES (12, 'ordered'), (5, 'ordered'), (11, 'ordered')`,
+	} {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := (ticket.SQLQuery{DB: db}).Registrations(context.Background(), "ordered")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]int64, 0, len(got))
+	for _, item := range got {
+		ids = append(ids, item.TicketTypeID)
+	}
+	if want := []int64{11, 12, 5}; !reflect.DeepEqual(ids, want) {
+		t.Fatalf("ticket type order = %v; want %v", ids, want)
+	}
+}
