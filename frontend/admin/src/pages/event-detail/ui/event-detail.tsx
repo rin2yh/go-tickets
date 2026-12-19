@@ -3,19 +3,19 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Alert } from "@go-tickets/ui/components/alert";
 import { Badge } from "@go-tickets/ui/components/badge";
-import { EventProvider, EventRequestError, buildEventQueryOptions } from "../../../entities/event";
+import { EventProvider, EventRequestError, eventQueryOptions } from "../../../entities/event";
 import { formatJST } from "../../../shared/lib/datetime";
 
-export interface EventLayoutProps {
+export interface EventDetailLayoutProps {
   eventId: string;
   renderBackLink: (label: string) => ReactNode;
   children: ReactNode;
 }
 
-export function EventLayout(props: EventLayoutProps) {
+export function EventDetailLayout(props: EventDetailLayoutProps) {
   const { eventId, renderBackLink, children } = props;
   const { getToken } = useAuth();
-  const eventQuery = useQuery(buildEventQueryOptions(eventId, getToken));
+  const eventQuery = useQuery(eventQueryOptions(eventId, getToken));
   if (eventQuery.isPending) {
     return (
       <main className="mx-auto w-full max-w-[1120px] px-4 py-8 md:px-6 md:py-10">

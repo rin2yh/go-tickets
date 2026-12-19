@@ -33,7 +33,7 @@ import {
   type TicketType,
   type TicketTypeInput,
   TicketInputError,
-  buildEventQueryOptions,
+  eventKey,
   deleteErrorMessage,
   deleteTicketType,
   saveEventChange,
@@ -98,7 +98,7 @@ function errorsOf(error: Error): FormErrors {
   };
 }
 
-export function Tickets({ eventId }: { eventId: string }) {
+export function EventTicketsPage({ eventId }: { eventId: string }) {
   const { ticketSettings, newTicket, saveState } = useTicketSettings(eventId);
 
   return (
@@ -178,7 +178,7 @@ function useTicketSettings(eventId: string) {
     const refresh = await Result.try({
       try: async () => {
         await queryClient.invalidateQueries(
-          { queryKey: buildEventQueryOptions(eventId, getToken).queryKey, exact: true },
+          { queryKey: eventKey(eventId), exact: true },
           { throwOnError: true },
         );
       },

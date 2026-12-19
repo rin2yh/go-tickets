@@ -13,10 +13,10 @@ import {
   TableHeader,
   TableRow,
 } from "@go-tickets/ui/components/table";
-import { useEvent, buildRegistrationsQueryOptions } from "../../../entities/event";
+import { useEvent, registrationsQueryOptions } from "../../../entities/event";
 import { formatJST } from "../../../shared/lib/datetime";
 // oxlint-disable-next-line complexity
-export interface RegistrationsProps {
+export interface EventRegistrationsPageProps {
   eventId: string;
   status: "active" | "cancelled";
   ticket: string;
@@ -31,12 +31,12 @@ function formatRegistrationDate(value: string) {
   return formatJST(normalized, "medium");
 }
 
-export function Registrations(props: RegistrationsProps) {
+export function EventRegistrationsPage(props: EventRegistrationsPageProps) {
   const { eventId, status, ticket, page, onSearchChange } = props;
   const event = useEvent();
   const { getToken } = useAuth();
   const registrations = useQuery(
-    buildRegistrationsQueryOptions(eventId, status, ticket, page, getToken),
+    registrationsQueryOptions(eventId, status, ticket, page, getToken),
   );
   if (registrations.isError)
     return (

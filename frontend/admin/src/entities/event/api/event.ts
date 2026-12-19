@@ -30,9 +30,13 @@ export function fetchEvents(getToken: () => Promise<string | null>) {
   );
 }
 
-export function buildEventsQueryOptions(getToken: () => Promise<string | null>) {
+export function eventListKey() {
+  return ["admin", "events"] as const;
+}
+
+export function eventsQueryOptions(getToken: () => Promise<string | null>) {
   return queryOptions({
-    queryKey: ["admin", "events"] as const,
+    queryKey: eventListKey(),
     queryFn: async () => Result.unwrap(await fetchEvents(getToken)),
     retry: false,
   });
@@ -210,9 +214,13 @@ export function fetchEvent(eventId: string, getToken: () => Promise<string | nul
   );
 }
 
-export function buildEventQueryOptions(eventId: string, getToken: () => Promise<string | null>) {
+export function eventKey(eventId: string) {
+  return ["admin", "events", eventId] as const;
+}
+
+export function eventQueryOptions(eventId: string, getToken: () => Promise<string | null>) {
   return queryOptions({
-    queryKey: ["admin", "events", eventId] as const,
+    queryKey: eventKey(eventId),
     queryFn: async () => Result.unwrap(await fetchEvent(eventId, getToken)),
     retry: false,
   });

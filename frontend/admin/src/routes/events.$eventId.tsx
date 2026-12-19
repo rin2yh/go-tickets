@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
-import { EventLayout, EventTabs } from "../pages/event-detail";
+import { EventDetailLayout, EventTabs } from "../pages/event-detail";
 
 export const Route = createFileRoute("/events/$eventId")({
   // oxlint-disable-next-line no-restricted-types
@@ -29,7 +29,10 @@ function EventDetailRoute() {
   }
 
   return (
-    <EventLayout eventId={eventId} renderBackLink={(label) => <Link to="/events">{label}</Link>}>
+    <EventDetailLayout
+      eventId={eventId}
+      renderBackLink={(label) => <Link to="/events">{label}</Link>}
+    >
       <>
         <EventTabs
           eventId={eventId}
@@ -49,6 +52,6 @@ function EventDetailRoute() {
         />
         <Outlet key={eventId} />
       </>
-    </EventLayout>
+    </EventDetailLayout>
   );
 }

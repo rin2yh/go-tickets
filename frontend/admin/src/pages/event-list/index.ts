@@ -1,1 +1,1 @@
-export { Events } from "./ui/event-list";
+export { EventListPage } from "./ui/event-list";

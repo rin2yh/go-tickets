@@ -12,12 +12,14 @@ export { TicketInputError, TICKET_NAME_MAX_LENGTH, validateTicketInput } from ".
 export { EventProvider, useEvent } from "./model/context";
 export {
   EventRequestError,
-  buildEventQueryOptions,
-  buildEventsQueryOptions,
+  eventKey,
+  eventListKey,
+  eventQueryOptions,
+  eventsQueryOptions,
   saveEventChange,
   createEvent,
   deleteEvent,
   deleteTicketType,
   deleteErrorMessage,
 } from "./api/event";
-export { buildRegistrationsQueryOptions } from "./api/registrations";
+export { registrationsQueryOptions } from "./api/registrations";
