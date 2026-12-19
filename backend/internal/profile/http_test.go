@@ -219,7 +219,7 @@ func TestProfileHandler(t *testing.T) {
 	t.Run("Get returns the profile name", func(t *testing.T) {
 		s, _ := newStore(t, &profile.ClerkUsersMock{GetFunc: userWithMetadata(`{"participant_name":"Ada"}`)})
 		w := httptest.NewRecorder()
-		profile.Handler{Store: s}.Get(w, asUser(httptest.NewRequest(http.MethodGet, "/profile", nil)))
+		profile.NewHandler(s).Get(w, asUser(httptest.NewRequest(http.MethodGet, "/profile", nil)))
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"name":"Ada"`) {
 			t.Fatalf("response = %d %s", w.Code, w.Body.String())
 		}
@@ -227,7 +227,7 @@ func TestProfileHandler(t *testing.T) {
 	t.Run("Save persists and returns a trimmed name", func(t *testing.T) {
 		s, db := newStore(t, &profile.ClerkUsersMock{UpdateMetadataFunc: updated})
 		w := httptest.NewRecorder()
-		profile.Handler{Store: s}.Save(w, asUser(httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(`{"name":"  Ada  "}`))))
+		profile.NewHandler(s).Save(w, asUser(httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(`{"name":"  Ada  "}`))))
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"name":"Ada"`) {
 			t.Fatalf("response = %d %s", w.Code, w.Body.String())
 		}
@@ -239,7 +239,7 @@ func TestProfileHandler(t *testing.T) {
 	t.Run("Get maps Clerk errors to bad gateway", func(t *testing.T) {
 		s, _ := newStore(t, &profile.ClerkUsersMock{GetFunc: clerkFails})
 		w := httptest.NewRecorder()
-		profile.Handler{Store: s}.Get(w, asUser(httptest.NewRequest(http.MethodGet, "/profile", nil)))
+		profile.NewHandler(s).Get(w, asUser(httptest.NewRequest(http.MethodGet, "/profile", nil)))
 		if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "profile_unavailable") {
 			t.Fatalf("response = %d %s", w.Code, w.Body.String())
 		}
@@ -262,7 +262,7 @@ func TestProfileHandler(t *testing.T) {
 	).Run(func(t *testing.T, in input, want want) {
 		s, _ := newStore(t, &profile.ClerkUsersMock{UpdateMetadataFunc: updated})
 		w := httptest.NewRecorder()
-		profile.Handler{Store: s}.Save(w, asUser(httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(in.body))))
+		profile.NewHandler(s).Save(w, asUser(httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(in.body))))
 		// 成功の本文には error が無いので、code は空と比べる。
 		var body struct {
 			Error string `json:"error"`
@@ -274,7 +274,7 @@ func TestProfileHandler(t *testing.T) {
 	t.Run("Save maps Clerk errors to bad gateway", func(t *testing.T) {
 		s, _ := newStore(t, &profile.ClerkUsersMock{UpdateMetadataFunc: updateFails})
 		w := httptest.NewRecorder()
-		profile.Handler{Store: s}.Save(w, asUser(httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(`{"name":"Ada"}`))))
+		profile.NewHandler(s).Save(w, asUser(httptest.NewRequest(http.MethodPost, "/profile", strings.NewReader(`{"name":"Ada"}`))))
 		if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "profile_unavailable") {
 			t.Fatalf("response = %d %s", w.Code, w.Body.String())
 		}
