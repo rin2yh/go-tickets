@@ -23,7 +23,7 @@ jobs:
       - &setup-frontend-tools
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.15
+          version: 2026.12.19
           install_args: node pnpm
       - &install-frontend
         id: frontend_dependencies
@@ -75,7 +75,7 @@ jobs:
       - *checkout
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.15
+          version: 2026.12.19
           install_args: go golangci-lint
       # setup-go が持っていたモジュールとビルドのキャッシュを引き継ぐ。
       - &cache-go
@@ -158,7 +158,7 @@ jobs:
       - if: *dependency-changed
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.15
+          version: 2026.12.19
           install_args: node pnpm
       - if: *dependency-changed
         run: *install-frontend-run
@@ -182,7 +182,7 @@ jobs:
       - if: *dependency-changed
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.15
+          version: 2026.12.19
           install_args: go
       - if: *dependency-changed
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -216,7 +216,7 @@ jobs:
       - *checkout
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.15
+          version: 2026.12.19
           install_args: node pnpm go npm:wrangler
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: *cache-go-with
@@ -245,7 +245,7 @@ jobs:
       # mise run がタスクの前に足りないツールを入れるので、全部を入れておく。
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.15
+          version: 2026.12.19
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: *cache-go-with
       - *install-frontend
