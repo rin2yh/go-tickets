@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@clerk/backend": "3.39.0",
+    "@clerk/backend": "3.41.0",
     "@clerk/testing": "2.3.19",
     "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",
