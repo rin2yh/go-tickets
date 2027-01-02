@@ -39,7 +39,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
       # Go の版は mise.toml から入れ、setup-go が持っていたモジュールとビルドのキャッシュを引き継ぐ。
       - &setup-go
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@bc30249b41c81d3b2b854c6d75811b645312ae9f # v5.9.1
         with:
           version: 2026.12.15
           install_args: go
